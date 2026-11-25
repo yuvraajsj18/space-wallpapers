@@ -42,11 +42,11 @@ impl HubbleImage {
 #[serde(rename_all = "camelCase")]
 pub enum ChangeFrequency {
     Manual,
+    Every5Minutes,
     Every15Minutes,
-    Every30Minutes,
     #[default]
+    #[serde(alias = "every30Minutes", alias = "every6Hours")]
     Hourly,
-    Every6Hours,
     Daily,
 }
 
@@ -54,10 +54,9 @@ impl ChangeFrequency {
     pub fn interval_secs(self) -> Option<u64> {
         match self {
             Self::Manual => None,
+            Self::Every5Minutes => Some(5 * 60),
             Self::Every15Minutes => Some(15 * 60),
-            Self::Every30Minutes => Some(30 * 60),
             Self::Hourly => Some(60 * 60),
-            Self::Every6Hours => Some(6 * 60 * 60),
             Self::Daily => Some(24 * 60 * 60),
         }
     }
@@ -65,10 +64,9 @@ impl ChangeFrequency {
     pub fn display_name(self) -> &'static str {
         match self {
             Self::Manual => "Manual only",
+            Self::Every5Minutes => "Every 5 minutes",
             Self::Every15Minutes => "Every 15 minutes",
-            Self::Every30Minutes => "Every 30 minutes",
             Self::Hourly => "Every hour",
-            Self::Every6Hours => "Every 6 hours",
             Self::Daily => "Daily",
         }
     }

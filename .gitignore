@@ -6,6 +6,8 @@ desktop/src-tauri/gen/schemas/
 site/node_modules/
 site/.wrangler/
 site/.cloudflare/
+launch-video/node_modules/
+launch-video/out/
 .DS_Store
 *.xcodeproj
 *.xcworkspace

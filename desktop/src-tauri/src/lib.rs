@@ -106,16 +106,15 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
     let pause_item = MenuItem::with_id(app, "toggle_pause", "Pause / Resume", true, None::<&str>)?;
 
     let freq_manual = MenuItem::with_id(app, "freq_manual", "Manual only", true, None::<&str>)?;
+    let freq_5m = MenuItem::with_id(app, "freq_5m", "Every 5 minutes", true, None::<&str>)?;
     let freq_15m = MenuItem::with_id(app, "freq_15m", "Every 15 minutes", true, None::<&str>)?;
-    let freq_30m = MenuItem::with_id(app, "freq_30m", "Every 30 minutes", true, None::<&str>)?;
     let freq_1h = MenuItem::with_id(app, "freq_1h", "Every hour", true, None::<&str>)?;
-    let freq_6h = MenuItem::with_id(app, "freq_6h", "Every 6 hours", true, None::<&str>)?;
     let freq_1d = MenuItem::with_id(app, "freq_1d", "Daily", true, None::<&str>)?;
     let freq_menu = Submenu::with_items(
         app,
         "Change Frequency",
         true,
-        &[&freq_manual, &freq_15m, &freq_30m, &freq_1h, &freq_6h, &freq_1d],
+        &[&freq_manual, &freq_5m, &freq_15m, &freq_1h, &freq_1d],
     )?;
 
     let disp_all = MenuItem::with_id(app, "disp_all", "All displays", true, None::<&str>)?;
@@ -164,10 +163,9 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
                     });
                 }
                 "freq_manual" => spawn_freq(app_handle, store, ChangeFrequency::Manual),
+                "freq_5m" => spawn_freq(app_handle, store, ChangeFrequency::Every5Minutes),
                 "freq_15m" => spawn_freq(app_handle, store, ChangeFrequency::Every15Minutes),
-                "freq_30m" => spawn_freq(app_handle, store, ChangeFrequency::Every30Minutes),
                 "freq_1h" => spawn_freq(app_handle, store, ChangeFrequency::Hourly),
-                "freq_6h" => spawn_freq(app_handle, store, ChangeFrequency::Every6Hours),
                 "freq_1d" => spawn_freq(app_handle, store, ChangeFrequency::Daily),
                 "disp_all" => spawn_scope(app_handle, store, DisplayScope::AllDisplays),
                 "disp_main" => spawn_scope(app_handle, store, DisplayScope::MainDisplay),

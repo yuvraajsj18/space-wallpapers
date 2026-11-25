@@ -276,7 +276,7 @@
 
     const labels = {
       manual: "Auto-change is off",
-      demo15s: state.isPaused ? "Auto-change is paused" : "Next change every 15s",
+      every5Minutes: state.isPaused ? "Auto-change is paused" : "Next change in 5 min",
       every15Minutes: state.isPaused ? "Auto-change is paused" : "Next change in 15 min",
       hourly: state.isPaused ? "Auto-change is paused" : "Next change in 1 hr",
       daily: state.isPaused ? "Auto-change is paused" : "Next change tomorrow",
@@ -290,10 +290,17 @@
       clearInterval(state.autoTimer);
       state.autoTimer = null;
     }
-    if (state.frequency === "demo15s" && !state.isPaused) {
+    const intervalsMs = {
+      every5Minutes: 5 * 60 * 1000,
+      every15Minutes: 15 * 60 * 1000,
+      hourly: 60 * 60 * 1000,
+      daily: 24 * 60 * 60 * 1000,
+    };
+    const ms = intervalsMs[state.frequency];
+    if (ms && !state.isPaused) {
       state.autoTimer = setInterval(() => {
         goNextWallpaper();
-      }, 15000);
+      }, ms);
     }
   }
 

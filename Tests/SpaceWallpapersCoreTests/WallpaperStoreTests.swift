@@ -428,12 +428,12 @@ struct WallpaperStoreTests {
         )
         store1.start()
         try await Task.sleep(nanoseconds: 30_000_000)
-        store1.updateFrequency(.every6Hours)
+        store1.updateFrequency(.every5Minutes)
         try await Task.sleep(nanoseconds: 250_000_000)
         store1.stop()
 
         #expect(store1.errorMessage == nil)
-        #expect(store1.nextChangeDate == fixedNow.addingTimeInterval(6 * 60 * 60))
+        #expect(store1.nextChangeDate == fixedNow.addingTimeInterval(5 * 60))
 
         defaults.removePersistentDomain(forName: suiteName)
         let slowSuccessFetcher = MockHubbleFetcher(pages: [image], dataByURL: [url: .success(try makeTestPNG(width: 1920, height: 1080, shade: 0.5))])
