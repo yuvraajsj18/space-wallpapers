@@ -60,16 +60,22 @@
         <div class="setting-row">
           <div class="setting-copy">
             <label for="frequencySelect">Change wallpaper</label>
-            <p>How often to fetch a new Hubble image</p>
+            <p>How often to fetch a new photo</p>
           </div>
-          <select id="frequencySelect" class="select">
-            <option value="manual">Manual only</option>
-            <option value="every15Minutes">Every 15 minutes</option>
-            <option value="every30Minutes">Every 30 minutes</option>
-            <option value="hourly">Every hour</option>
-            <option value="every6Hours">Every 6 hours</option>
-            <option value="daily">Daily</option>
-          </select>
+          <div class="select-wrap">
+            <select id="frequencySelect" class="select">
+              <option value="manual">Manual only</option>
+              <option value="every15Minutes">Every 15 minutes</option>
+              <option value="every30Minutes">Every 30 minutes</option>
+              <option value="hourly">Every hour</option>
+              <option value="every6Hours">Every 6 hours</option>
+              <option value="daily">Daily</option>
+            </select>
+            <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 6.25L8 3.25L11 6.25"></path>
+              <path d="M5 9.75L8 12.75L11 9.75"></path>
+            </svg>
+          </div>
         </div>
 
         <div class="divider"></div>
@@ -79,10 +85,16 @@
             <label for="displaySelect">Displays</label>
             <p>Where the wallpaper is applied</p>
           </div>
-          <select id="displaySelect" class="select">
-            <option value="allDisplays">All displays</option>
-            <option value="mainDisplay">Main display</option>
-          </select>
+          <div class="select-wrap">
+            <select id="displaySelect" class="select">
+              <option value="allDisplays">All displays</option>
+              <option value="mainDisplay">Main display</option>
+            </select>
+            <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 6.25L8 3.25L11 6.25"></path>
+              <path d="M5 9.75L8 12.75L11 9.75"></path>
+            </svg>
+          </div>
         </div>
       </section>
 

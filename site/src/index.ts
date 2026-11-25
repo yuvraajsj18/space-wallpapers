@@ -9,6 +9,18 @@ interface ReleaseSpec {
   contentType: string;
 }
 
+interface ArchiveWallpaper {
+  id: string;
+  title: string;
+  year: string | null;
+  width: number;
+  height: number;
+  src: string;
+  fullUrl: string;
+  detailsUrl: string;
+  credit: string;
+}
+
 const RELEASE_SPECS: readonly ReleaseSpec[] = [
   {
     id: "macos",
@@ -64,6 +76,35 @@ const RELEASE_SPECS: readonly ReleaseSpec[] = [
 
 const REDIRECT_HOSTS = new Set(["www.spacewall.app", "space.yuvraj.tech"]);
 
+const EXCLUDED_KEYWORDS = [
+  "artist's impression",
+  "artist’s impression",
+  "artist impression",
+  "illustration",
+  "diagram",
+  "infographic",
+  "chart",
+  "comparison",
+  "annotated",
+  "labelled",
+  "labeled",
+  "compass",
+  "ground-based",
+  "webb",
+  "jwst",
+  "chandra",
+  "spitzer",
+  "vlt",
+  "alma",
+  "astronaut",
+  "shuttle",
+  "servicing mission",
+  "telescope in orbit",
+  "logo",
+  "poster",
+  "calendar",
+];
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -71,12 +112,16 @@ export default {
     const canonicalOrigin = env.CANONICAL_ORIGIN || "https://spacewall.app";
 
     // Permanent 301 redirect from space.yuvraj.tech and www.spacewall.app -> https://spacewall.app
-    if (REDIRECT_HOSTS.has(url.hostname.toLowerCase())) {
+    const headerHost = (request.headers.get("host") || "").split(":")[0].toLowerCase();
+    const requestHost = REDIRECT_HOSTS.has(url.hostname.toLowerCase())
+      ? url.hostname.toLowerCase()
+      : headerHost;
+    if (REDIRECT_HOSTS.has(requestHost)) {
       const target = `${canonicalOrigin}${url.pathname}${url.search}`;
       console.log(
         JSON.stringify({
           event: "host_redirect",
-          from: url.hostname,
+          from: requestHost,
           to: target,
         })
       );
@@ -86,6 +131,12 @@ export default {
     // Release metadata API (reads real sizes & checksums from R2)
     if (url.pathname === "/api/releases" && request.method === "GET") {
       return handleReleasesManifest(env, version);
+    }
+
+    // Lazy background Hubble wallpaper feed (cached at edge)
+    if (url.pathname === "/api/wallpapers" && request.method === "GET") {
+      const page = Math.max(1, Math.min(20, Number(url.searchParams.get("page") || "1") || 1));
+      return handleWallpapersFeed(page);
     }
 
     // Direct streaming binary download from R2
@@ -106,6 +157,125 @@ export default {
     });
   },
 } satisfies ExportedHandler<Env>;
+
+async function handleWallpapersFeed(page: number): Promise<Response> {
+  const archiveUrl = `https://esahubble.org/images/archive/wallpapers/page/${page}/`;
+  try {
+    const res = await fetch(archiveUrl, {
+      headers: {
+        "User-Agent": "SpaceWallWeb/1.0 (https://spacewall.app)",
+        Accept: "text/html",
+      },
+      cf: { cacheTtl: 21600, cacheEverything: true },
+    });
+
+    if (!res.ok) {
+      return new Response(JSON.stringify({ page, wallpapers: [] }), {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
+    const html = await res.text();
+    const wallpapers = parseArchiveHtml(html);
+
+    return new Response(JSON.stringify({ page, wallpapers }), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "wallpapers_feed_error",
+        page,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    return new Response(JSON.stringify({ page, wallpapers: [] }), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=120",
+      },
+    });
+  }
+}
+
+function parseArchiveHtml(html: string): ArchiveWallpaper[] {
+  const marker = "var images = [";
+  const start = html.indexOf(marker);
+  if (start === -1) return [];
+  const slice = html.slice(start + marker.length);
+  const end = slice.indexOf("];");
+  if (end === -1) return [];
+  const block = slice.slice(0, end);
+
+  const objectRe = /\{[\s\S]*?\}/g;
+  const idRe = /id:\s*'([^']+)'/;
+  const titleRe = /title:\s*'((?:\\'|[^'])*)'/;
+  const widthRe = /width:\s*(\d+)/;
+  const heightRe = /height:\s*(\d+)/;
+
+  const items: ArchiveWallpaper[] = [];
+  const seen = new Set<string>();
+
+  for (const match of block.matchAll(objectRe)) {
+    const obj = match[0];
+    const id = idRe.exec(obj)?.[1]?.trim();
+    const rawTitle = titleRe.exec(obj)?.[1];
+    const width = Number(widthRe.exec(obj)?.[1] || "0");
+    const height = Number(heightRe.exec(obj)?.[1] || "0");
+
+    if (!id || !rawTitle || seen.has(id)) continue;
+    if (!/^[a-z0-9_-]+$/i.test(id)) continue;
+    if (width < 1920 || height < 1080) continue;
+
+    const aspect = width / height;
+    if (aspect < 1.15 || aspect > 2.45) continue;
+
+    const title = decodeJsString(rawTitle);
+    const lower = title.toLowerCase();
+    if (EXCLUDED_KEYWORDS.some((kw) => lower.includes(kw))) continue;
+
+    seen.add(id);
+    items.push({
+      id,
+      title,
+      year: inferYearFromId(id),
+      width,
+      height,
+      src: `https://cdn.esahubble.org/archives/images/wallpaper5/${id}.jpg`,
+      fullUrl: `https://cdn.esahubble.org/archives/images/large/${id}.jpg`,
+      detailsUrl: `https://esahubble.org/images/${id}/`,
+      credit: "ESA/Hubble & NASA",
+    });
+  }
+
+  return items;
+}
+
+function decodeJsString(input: string): string {
+  return input
+    .replace(/\\'/g, "'")
+    .replace(/\\"/g, '"')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
+function inferYearFromId(id: string): string | null {
+  const m = /^(?:heic|potw|opo|stsci-h-p|hubble)(\d{2})/i.exec(id);
+  if (!m) return null;
+  const yy = Number(m[1]);
+  if (!Number.isFinite(yy)) return null;
+  return yy >= 90 ? `19${m[1]}` : `20${m[1]}`;
+}
 
 async function readChecksums(env: Env, version: string): Promise<Record<string, string>> {
   try {

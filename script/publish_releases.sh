@@ -19,6 +19,36 @@ CHECKSUMS_FILE="$(mktemp)"
 trap 'rm -f "$CHECKSUMS_FILE"' EXIT
 printf '{}' > "$CHECKSUMS_FILE"
 
+put_object() {
+  local key="$1"
+  local file="$2"
+  local content_type="$3"
+  local disposition="${4:-}"
+
+  if [[ "$MODE" == "--remote" ]]; then
+    cf r2 objects put "$key" \
+      --bucket-name "$BUCKET" \
+      --file "$file" \
+      --content-type "$content_type"
+  else
+    (
+      cd "$SITE_DIR"
+      if [[ -n "$disposition" ]]; then
+        "$WRANGLER" r2 object put "${BUCKET}/${key}" \
+          --local \
+          --file "$file" \
+          --content-type "$content_type" \
+          --content-disposition "$disposition"
+      else
+        "$WRANGLER" r2 object put "${BUCKET}/${key}" \
+          --local \
+          --file "$file" \
+          --content-type "$content_type"
+      fi
+    )
+  fi
+}
+
 upload_if_exists() {
   local id="$1"
   local filename="$2"
@@ -34,14 +64,7 @@ upload_if_exists() {
   local key="v${VERSION}/${filename}"
 
   echo "uploading ($MODE): $key ($sha)"
-  (
-    cd "$SITE_DIR"
-    "$WRANGLER" r2 object put "${BUCKET}/${key}" \
-      "$MODE" \
-      --file "$file" \
-      --content-type "$content_type" \
-      --content-disposition "attachment; filename=\"${filename}\""
-  )
+  put_object "$key" "$file" "$content_type" "attachment; filename=\"${filename}\""
 
   node -e '
     const fs = require("fs");
@@ -59,10 +82,4 @@ upload_if_exists "linux-deb" "SpaceWall-${VERSION}-Linux-amd64.deb" "application
 upload_if_exists "linux-appimage" "SpaceWall-${VERSION}-Linux-x86_64.AppImage" "application/octet-stream"
 
 echo "uploading ($MODE): v${VERSION}/checksums.json"
-(
-  cd "$SITE_DIR"
-  "$WRANGLER" r2 object put "${BUCKET}/v${VERSION}/checksums.json" \
-    "$MODE" \
-    --file "$CHECKSUMS_FILE" \
-    --content-type "application/json; charset=utf-8"
-)
+put_object "v${VERSION}/checksums.json" "$CHECKSUMS_FILE" "application/json; charset=utf-8"

@@ -1,40 +1,335 @@
 (() => {
-  const HUBBLE_SAMPLES = [
+  // Initial 8 verified pure-Hubble observations (2048x1536, hosted locally on Workers Assets)
+  const INITIAL_WALLPAPERS = [
     {
       id: "heic0604a",
       title: "The magnificent starburst galaxy Messier 82",
-      spec: "2006 · 9500 × 7400",
-      credit: "Credit: NASA, ESA and the Hubble Heritage Team (STScI/AURA)",
+      year: "2006",
+      width: 9500,
+      height: 7400,
+      credit: "NASA, ESA and the Hubble Heritage Team (STScI/AURA)",
       src: "/previews/heic0604a.jpg",
-      url: "https://esahubble.org/images/heic0604a/",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0604a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0604a/",
     },
     {
       id: "heic0706a",
       title: "Hubble's panoramic view of barred spiral galaxy NGC 1672",
-      spec: "2007 · 5302 × 3805",
-      credit: "Credit: NASA, ESA, and The Hubble Heritage Team (STScI/AURA)",
+      year: "2007",
+      width: 5302,
+      height: 3805,
+      credit: "NASA, ESA, and The Hubble Heritage Team (STScI/AURA)",
       src: "/previews/heic0706a.jpg",
-      url: "https://esahubble.org/images/heic0706a/",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0706a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0706a/",
+    },
+    {
+      id: "heic0506a",
+      title: "Out of this whirl: the Whirlpool Galaxy (M51) and companion",
+      year: "2005",
+      width: 11477,
+      height: 7965,
+      credit: "NASA, ESA, S. Beckwith (STScI), and The Hubble Heritage Team (STScI/AURA)",
+      src: "/previews/heic0506a.jpg",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0506a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0506a/",
+    },
+    {
+      id: "heic1501a",
+      title: "New view of the Pillars of Creation — visible light",
+      year: "2015",
+      width: 6780,
+      height: 7071,
+      credit: "NASA, ESA/Hubble and the Hubble Heritage Team",
+      src: "/previews/heic1501a.jpg",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic1501a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic1501a/",
     },
     {
       id: "heic0707a",
       title: "Star birth in the extreme — the Carina Nebula",
-      spec: "2007 · 8000 × 3900",
-      credit: "Credit: NASA, ESA, N. Smith (UC Berkeley) and The Hubble Heritage Team",
+      year: "2007",
+      width: 8000,
+      height: 3900,
+      credit: "NASA, ESA, N. Smith (UC Berkeley) and The Hubble Heritage Team",
       src: "/previews/heic0707a.jpg",
-      url: "https://esahubble.org/images/heic0707a/",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0707a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0707a/",
+    },
+    {
+      id: "heic0601a",
+      title: "Hubble's sharpest view of the Orion Nebula",
+      year: "2006",
+      width: 18000,
+      height: 18000,
+      credit: "NASA, ESA, M. Robberto (STScI/ESA) and the Hubble Space Telescope Orion Treasury Project Team",
+      src: "/previews/heic0601a.jpg",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0601a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0601a/",
+    },
+    {
+      id: "heic1107a",
+      title: "A rose made of galaxies — Arp 273",
+      year: "2011",
+      width: 4000,
+      height: 3770,
+      credit: "NASA, ESA and the Hubble Heritage Team (STScI/AURA)",
+      src: "/previews/heic1107a.jpg",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic1107a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic1107a/",
+    },
+    {
+      id: "heic0515a",
+      title: "Most detailed image of the Crab Nebula",
+      year: "2005",
+      width: 3864,
+      height: 3864,
+      credit: "NASA, ESA, J. Hester and A. Loll (Arizona State University)",
+      src: "/previews/heic0515a.jpg",
+      fullUrl: "https://cdn.esahubble.org/archives/images/large/heic0515a.jpg",
+      detailsUrl: "https://esahubble.org/images/heic0515a/",
     },
   ];
 
-  // Theme toggle (persists preference, defaults to OS prefers-color-scheme)
+  const state = {
+    pool: [...INITIAL_WALLPAPERS],
+    seenIds: new Set(INITIAL_WALLPAPERS.map((w) => w.id)),
+    index: 0,
+    activeLayer: "A",
+    isSwitching: false,
+    isPaused: false,
+    frequency: "hourly",
+    windowHidden: false,
+    archivePage: 1,
+    loadingArchive: false,
+    autoTimer: null,
+  };
+
+  // Preload cache: src -> Promise<void> (rejects cleanly & evicts on error)
+  const preloadCache = new Map();
+
+  function preloadImage(src) {
+    if (preloadCache.has(src)) return preloadCache.get(src);
+    const p = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          if (typeof img.decode === "function") {
+            img.decode().then(resolve, resolve);
+          } else {
+            resolve();
+          }
+        } else {
+          preloadCache.delete(src);
+          reject(new Error("Empty image dimensions"));
+        }
+      };
+      img.onerror = () => {
+        preloadCache.delete(src);
+        reject(new Error(`Failed to load ${src}`));
+      };
+      img.src = src;
+    });
+    preloadCache.set(src, p);
+    return p;
+  }
+
+  function warmUpcoming(count = 3) {
+    for (let offset = 1; offset <= count; offset++) {
+      const item = state.pool[(state.index + offset) % state.pool.length];
+      if (item) {
+        preloadImage(item.src).catch(() => {});
+      }
+    }
+    if (!state.loadingArchive && state.pool.length - state.index <= 5 && state.archivePage <= 4) {
+      fetchMoreWallpapers();
+    }
+  }
+
+  async function fetchMoreWallpapers() {
+    if (state.loadingArchive) return;
+    state.loadingArchive = true;
+    const page = state.archivePage++;
+    try {
+      const res = await fetch(`/api/wallpapers?page=${page}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      let added = 0;
+      for (const item of data.wallpapers || []) {
+        if (!item?.id || state.seenIds.has(item.id)) continue;
+        state.seenIds.add(item.id);
+        state.pool.push(item);
+        added++;
+      }
+      if (added > 0) {
+        updatePoolIndicator();
+        warmUpcoming(3);
+      }
+    } catch {
+      // ignore network error; local pool stays ready
+    } finally {
+      state.loadingArchive = false;
+    }
+  }
+
+  // DOM refs
+  const bgLayerA = document.getElementById("bgLayerA");
+  const bgLayerB = document.getElementById("bgLayerB");
+  const previewImg = document.getElementById("previewImg");
+  const imageTitle = document.getElementById("imageTitle");
+  const metaRow = document.getElementById("metaRow");
+  const creditRow = document.getElementById("creditRow");
+  const detailsLink = document.getElementById("detailsLink");
+  const fullImageLink = document.getElementById("fullImageLink");
+  const statusText = document.getElementById("statusText");
+  const poolIndicator = document.getElementById("poolIndicator");
+  const nextBtn = document.getElementById("nextBtn");
+  const nextSpinner = document.getElementById("nextSpinner");
+  const nextIcon = document.getElementById("nextIcon");
+  const nextBtnLabel = document.getElementById("nextBtnLabel");
+  const updatingPill = document.getElementById("updatingPill");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const pauseBtnLabel = document.getElementById("pauseBtnLabel");
+  const frequencySelect = document.getElementById("frequencySelect");
+
+  function updatePoolIndicator() {
+    if (poolIndicator) {
+      poolIndicator.textContent = `${state.index + 1} / ${state.pool.length} loaded`;
+    }
+  }
+
+  function applyMetadata(item) {
+    if (imageTitle) imageTitle.textContent = item.title;
+    if (metaRow) {
+      const parts = [];
+      if (item.year) parts.push(item.year);
+      if (item.width && item.height) parts.push(`${item.width} × ${item.height}`);
+      metaRow.textContent = parts.join(" · ");
+    }
+    if (creditRow) creditRow.textContent = `Credit: ${item.credit}`;
+    if (detailsLink) detailsLink.href = item.detailsUrl;
+    if (fullImageLink) fullImageLink.href = item.fullUrl;
+    updatePoolIndicator();
+  }
+
+  function setLoadingUi(loading) {
+    if (nextBtn) nextBtn.disabled = loading;
+    if (nextSpinner) nextSpinner.hidden = !loading;
+    if (nextIcon) nextIcon.hidden = loading;
+    if (nextBtnLabel) nextBtnLabel.textContent = loading ? "Fetching…" : "Next Wallpaper";
+    if (updatingPill) updatingPill.hidden = !loading;
+  }
+
+  async function goNextWallpaper() {
+    if (state.isSwitching) return;
+    state.isSwitching = true;
+
+    const maxTries = Math.min(4, state.pool.length);
+    let loaded = false;
+
+    for (let attempt = 0; attempt < maxTries; attempt++) {
+      const nextIdx = (state.index + 1 + attempt) % state.pool.length;
+      const candidate = state.pool[nextIdx];
+      if (!candidate) continue;
+
+      const alreadyWarm = preloadCache.has(candidate.src);
+      let spinnerTimer = null;
+      if (!alreadyWarm) {
+        spinnerTimer = setTimeout(() => setLoadingUi(true), 120);
+      }
+
+      try {
+        await preloadImage(candidate.src);
+        if (spinnerTimer) clearTimeout(spinnerTimer);
+
+        const incoming = state.activeLayer === "A" ? bgLayerB : bgLayerA;
+        const outgoing = state.activeLayer === "A" ? bgLayerA : bgLayerB;
+
+        if (incoming && outgoing) {
+          incoming.src = candidate.src;
+          incoming.alt = candidate.title;
+          requestAnimationFrame(() => {
+            incoming.classList.add("is-visible");
+            outgoing.classList.remove("is-visible");
+          });
+          state.activeLayer = state.activeLayer === "A" ? "B" : "A";
+        }
+
+        if (previewImg) {
+          previewImg.src = candidate.src;
+          previewImg.alt = candidate.title;
+        }
+
+        state.index = nextIdx;
+        applyMetadata(candidate);
+        warmUpcoming(3);
+        loaded = true;
+        break;
+      } catch {
+        if (spinnerTimer) clearTimeout(spinnerTimer);
+        continue;
+      }
+    }
+
+    setLoadingUi(false);
+    state.isSwitching = false;
+    if (loaded) resetAutoTimer();
+  }
+
+  // Schedule / frequency logic
+  function updateScheduleUi() {
+    const isManual = state.frequency === "manual";
+    if (pauseBtn) pauseBtn.hidden = isManual;
+    if (pauseBtnLabel) pauseBtnLabel.textContent = state.isPaused ? "Resume" : "Pause";
+
+    const labels = {
+      manual: "Auto-change is off",
+      demo15s: state.isPaused ? "Auto-change is paused" : "Next change every 15s",
+      every15Minutes: state.isPaused ? "Auto-change is paused" : "Next change in 15 min",
+      hourly: state.isPaused ? "Auto-change is paused" : "Next change in 1 hr",
+      daily: state.isPaused ? "Auto-change is paused" : "Next change tomorrow",
+    };
+
+    if (statusText) statusText.textContent = labels[state.frequency] || "Scheduled";
+  }
+
+  function resetAutoTimer() {
+    if (state.autoTimer) {
+      clearInterval(state.autoTimer);
+      state.autoTimer = null;
+    }
+    if (state.frequency === "demo15s" && !state.isPaused) {
+      state.autoTimer = setInterval(() => {
+        goNextWallpaper();
+      }, 15000);
+    }
+  }
+
+  frequencySelect?.addEventListener("change", () => {
+    state.frequency = frequencySelect.value;
+    if (state.frequency !== "manual") state.isPaused = false;
+    updateScheduleUi();
+    resetAutoTimer();
+  });
+
+  pauseBtn?.addEventListener("click", () => {
+    if (state.frequency === "manual") return;
+    state.isPaused = !state.isPaused;
+    updateScheduleUi();
+    resetAutoTimer();
+  });
+
+  nextBtn?.addEventListener("click", goNextWallpaper);
+
+  // Theme toggle (switches Space Wall window + dock between Light parchment & Dark obsidian)
   const root = document.documentElement;
   const savedTheme = localStorage.getItem("spacewall-theme");
   if (savedTheme === "light" || savedTheme === "dark") {
     root.dataset.theme = savedTheme;
   }
 
-  const themeToggle = document.getElementById("themeToggle");
-  themeToggle?.addEventListener("click", () => {
+  document.getElementById("themeToggle")?.addEventListener("click", () => {
     const currentlyDark =
       root.dataset.theme === "dark" ||
       (!root.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -43,39 +338,140 @@
     localStorage.setItem("spacewall-theme", next);
   });
 
-  // Interactive Hubble showcase
-  let sampleIdx = 0;
-  const desktopWallpaper = document.getElementById("desktopWallpaper");
-  const cardPreviewImg = document.getElementById("cardPreviewImg");
-  const demoTitle = document.getElementById("demoTitle");
-  const demoSpec = document.getElementById("demoSpec");
-  const demoCredit = document.getElementById("demoCredit");
-  const demoDetailsLink = document.getElementById("demoDetailsLink");
-  const demoNextBtn = document.getElementById("demoNextBtn");
+  // Show / Hide floating Space Wall window (instant on keyboard, smooth on click)
+  const appWindow = document.getElementById("appWindow");
+  const dockAppBtn = document.getElementById("dockAppBtn");
 
-  function renderSample(idx) {
-    const item = HUBBLE_SAMPLES[idx];
-    if (!item) return;
-    if (desktopWallpaper) {
-      desktopWallpaper.src = item.src;
-      desktopWallpaper.alt = item.title;
+  let tx = 0;
+  let ty = 0;
+  let activePointerId = null;
+
+  function applyWindowTransform() {
+    if (!appWindow) return;
+    if (state.windowHidden) {
+      appWindow.style.transform = `translate3d(${tx}px, ${ty + 20}px, 0) scale(0.95)`;
+    } else {
+      appWindow.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(1)`;
     }
-    if (cardPreviewImg) {
-      cardPreviewImg.src = item.src;
-      cardPreviewImg.alt = item.title;
-    }
-    if (demoTitle) demoTitle.textContent = item.title;
-    if (demoSpec) demoSpec.textContent = item.spec;
-    if (demoCredit) demoCredit.textContent = item.credit;
-    if (demoDetailsLink) demoDetailsLink.href = item.url;
   }
 
-  demoNextBtn?.addEventListener("click", () => {
-    sampleIdx = (sampleIdx + 1) % HUBBLE_SAMPLES.length;
-    renderSample(sampleIdx);
+  function setWindowHidden(hidden, instant = false) {
+    state.windowHidden = hidden;
+    if (instant) {
+      appWindow?.classList.add("is-instant");
+    } else {
+      appWindow?.classList.remove("is-instant");
+    }
+    appWindow?.classList.toggle("is-hidden", hidden);
+    dockAppBtn?.classList.toggle("is-open", !hidden);
+    applyWindowTransform();
+    if (instant) {
+      requestAnimationFrame(() => appWindow?.classList.remove("is-instant"));
+    }
+  }
+
+  document.getElementById("winCloseBtn")?.addEventListener("click", () => setWindowHidden(true));
+  document.getElementById("winMinBtn")?.addEventListener("click", () => setWindowHidden(true));
+  dockAppBtn?.addEventListener("click", () => setWindowHidden(!state.windowHidden));
+
+  // Draggable macOS window via titlebar (pointer capture + direct transform, zero CSS-var cascade)
+  const dragHandle = document.getElementById("windowDragHandle");
+
+  document.getElementById("winCenterBtn")?.addEventListener("click", () => {
+    tx = 0;
+    ty = 0;
+    applyWindowTransform();
   });
 
-  // OS detection
+  dragHandle?.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || activePointerId !== null) return;
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    dragHandle.setPointerCapture?.(e.pointerId);
+
+    const startX = e.clientX - tx;
+    const startY = e.clientY - ty;
+    appWindow?.classList.add("is-dragging");
+
+    const onMove = (ev) => {
+      if (ev.pointerId !== activePointerId) return;
+      const winW = appWindow?.offsetWidth || 416;
+      const winH = appWindow?.offsetHeight || 580;
+      const maxX = Math.max(24, (window.innerWidth - winW) / 2 - 12);
+      const maxY = Math.max(16, (window.innerHeight - winH) / 2 - 48);
+      tx = Math.max(-maxX, Math.min(maxX, ev.clientX - startX));
+      ty = Math.max(-maxY, Math.min(maxY, ev.clientY - startY));
+      applyWindowTransform();
+    };
+
+    const onEnd = (ev) => {
+      if (ev.pointerId !== activePointerId) return;
+      activePointerId = null;
+      dragHandle.releasePointerCapture?.(ev.pointerId);
+      appWindow?.classList.remove("is-dragging");
+      dragHandle.removeEventListener("pointermove", onMove);
+      dragHandle.removeEventListener("pointerup", onEnd);
+      dragHandle.removeEventListener("pointercancel", onEnd);
+    };
+
+    dragHandle.addEventListener("pointermove", onMove);
+    dragHandle.addEventListener("pointerup", onEnd);
+    dragHandle.addEventListener("pointercancel", onEnd);
+  });
+
+  // Origin-aware Downloads popover sheet
+  const downloadsSheet = document.getElementById("downloadsSheet");
+  const allPlatformsBtn = document.getElementById("allPlatformsBtn");
+
+  function setSheetOpen(open) {
+    if (!downloadsSheet) return;
+    downloadsSheet.dataset.open = String(open);
+    downloadsSheet.setAttribute("aria-hidden", String(!open));
+    downloadsSheet.inert = !open;
+    allPlatformsBtn?.setAttribute("aria-expanded", String(open));
+  }
+
+  function closeDownloadsSheet() {
+    setSheetOpen(false);
+  }
+
+  function toggleDownloadsSheet(forceOpen) {
+    const isOpen = downloadsSheet?.dataset.open === "true";
+    const willOpen = typeof forceOpen === "boolean" ? forceOpen : !isOpen;
+    setSheetOpen(willOpen);
+  }
+
+  allPlatformsBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleDownloadsSheet();
+  });
+  document.getElementById("sheetCloseBtn")?.addEventListener("click", closeDownloadsSheet);
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#downloadsSheet") && !e.target.closest("#allPlatformsBtn")) {
+      closeDownloadsSheet();
+    }
+  });
+
+  // Keyboard shortcuts (instant window toggle — no sluggish animation on keyboard action)
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+    if (e.key === "Escape") {
+      closeDownloadsSheet();
+      return;
+    }
+    if (e.code === "Space" || e.key === "ArrowRight") {
+      e.preventDefault();
+      goNextWallpaper();
+    } else if (e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey) {
+      setWindowHidden(!state.windowHidden, true);
+    } else if (e.key.toLowerCase() === "r" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      goNextWallpaper();
+    }
+  });
+
+  // OS detection & real release metadata hydration
   function detectPlatform() {
     const ua = (navigator.userAgent || "").toLowerCase();
     const platform = (navigator.platform || "").toLowerCase();
@@ -85,13 +481,16 @@
     return "macos";
   }
 
-  const detected = detectPlatform();
-  const detectedCard = document.querySelector(`.download-card[data-platform="${detected}"]`);
-  detectedCard?.classList.add("is-detected");
+  function formatBytes(bytes) {
+    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "";
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
 
-  const primaryBtn = document.getElementById("primaryDownloadBtn");
-  const primaryLabel = document.getElementById("primaryDownloadLabel");
-  const primaryMeta = document.getElementById("primaryDownloadMeta");
+  const detected = detectPlatform();
+  document
+    .querySelector(`.platform-group[data-platform="${detected}"]`)
+    ?.classList.add("is-detected");
 
   const PRIMARY_BY_OS = {
     macos: { id: "macos", label: "Download for macOS" },
@@ -99,26 +498,23 @@
     linux: { id: "linux-deb", label: "Download for Linux" },
   };
 
-  function formatBytes(bytes) {
-    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "";
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  // Hydrate live sizes & checksums from /api/releases
   async function loadReleases() {
     try {
       const res = await fetch("/api/releases");
       if (!res.ok) return;
       const data = await res.json();
+
       if (data.version) {
-        const pill = document.getElementById("versionPill");
-        if (pill) pill.textContent = `v${data.version}`;
+        const sub = document.getElementById("sheetVersion");
+        if (sub) sub.textContent = `v${data.version} · Free · No account required`;
       }
 
       const byId = new Map((data.releases || []).map((r) => [r.id, r]));
       const primarySpec = PRIMARY_BY_OS[detected] || PRIMARY_BY_OS.macos;
       const primaryRelease = byId.get(primarySpec.id);
+      const primaryBtn = document.getElementById("primaryDownloadBtn");
+      const primaryLabel = document.getElementById("primaryDownloadLabel");
+      const primaryMeta = document.getElementById("primaryDownloadMeta");
 
       if (primaryBtn && primaryLabel) {
         primaryLabel.textContent = primarySpec.label;
@@ -127,9 +523,6 @@
           if (primaryMeta) {
             primaryMeta.textContent = `${primaryRelease.format} · ${formatBytes(primaryRelease.sizeBytes)}`;
           }
-        } else {
-          primaryBtn.href = "#downloads";
-          if (primaryMeta) primaryMeta.textContent = primarySpec.id === "macos" ? ".dmg" : "";
         }
       }
 
@@ -140,35 +533,20 @@
           if (sizeEl) sizeEl.textContent = formatBytes(rel.sizeBytes);
           linkEl?.classList.remove("is-pending");
         } else {
-          if (sizeEl) sizeEl.textContent = "Building…";
+          if (sizeEl) sizeEl.textContent = "Soon";
           linkEl?.classList.add("is-pending");
-        }
-
-        if (rel.sha256) {
-          const shaRow = document.querySelector(`[data-sha-row="${rel.id}"]`);
-          const shaVal = document.querySelector(`[data-sha-for="${rel.id}"]`);
-          const copyBtn = document.querySelector(`[data-copy-sha="${rel.id}"]`);
-          if (shaRow && shaVal) {
-            shaRow.hidden = false;
-            shaVal.textContent = rel.sha256;
-          }
-          copyBtn?.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(rel.sha256);
-              copyBtn.textContent = "Copied";
-              setTimeout(() => {
-                copyBtn.textContent = "Copy";
-              }, 1600);
-            } catch {
-              // ignore clipboard errors
-            }
-          });
         }
       }
     } catch {
-      // keep static fallback links
+      // keep fallback links
     }
   }
 
+  // Boot
+  applyMetadata(state.pool[0]);
+  updateScheduleUi();
+  preloadImage(state.pool[0].src).catch(() => {});
+  warmUpcoming(3);
+  setTimeout(() => fetchMoreWallpapers(), 1200);
   loadReleases();
 })();

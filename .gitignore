@@ -5,6 +5,7 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/schemas/
 site/node_modules/
 site/.wrangler/
+site/.cloudflare/
 .DS_Store
 *.xcodeproj
 *.xcworkspace

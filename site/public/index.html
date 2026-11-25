@@ -3,330 +3,359 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Space Wall — Real Hubble Space Telescope Wallpapers</title>
+    <title>Space Wall</title>
     <meta
       name="description"
-      content="A minimal desktop app that quietly puts real, full-resolution Hubble Space Telescope observations on your macOS, Windows, and Linux desktops."
+      content="Real Hubble Space Telescope observations, silently framed on your desktop. Native for macOS, Windows, and Linux."
     />
     <meta property="og:title" content="Space Wall" />
     <meta
       property="og:description"
-      content="Real Hubble Space Telescope photographs, silently framed on your desktop. Native for macOS, Windows, and Linux."
+      content="Real Hubble Space Telescope observations for macOS, Windows, and Linux."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://spacewall.app" />
     <meta property="og:image" content="https://spacewall.app/previews/heic0604a.jpg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" as="image" href="/previews/heic0604a.jpg" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="container topbar-inner">
-        <a class="brand" href="/">
-          <img src="/icon.png" alt="Space Wall icon" width="26" height="26" />
-          <span class="brand-name">Space Wall</span>
-          <span class="version-pill" id="versionPill">v1.0.0</span>
-        </a>
+    <!-- Full-bleed live Hubble desktop wallpaper (double-buffered for seamless cross-fade) -->
+    <div class="desktop-stage" id="desktopStage">
+      <img
+        id="bgLayerA"
+        class="wallpaper-layer is-visible"
+        src="/previews/heic0604a.jpg"
+        alt="The magnificent starburst galaxy Messier 82 captured by Hubble"
+      />
+      <img id="bgLayerB" class="wallpaper-layer" alt="" aria-hidden="true" />
+      <div class="desktop-vignette" aria-hidden="true"></div>
 
-        <nav class="topbar-actions" aria-label="Primary">
-          <a class="nav-link" href="#downloads">Downloads</a>
+      <!-- Real Floating macOS Space Wall App Window -->
+      <main class="desktop-canvas">
+        <section
+          class="mac-window"
+          id="appWindow"
+          aria-label="Space Wall interactive preview"
+        >
+          <div class="window-titlebar" id="windowDragHandle">
+            <div class="traffic-lights">
+              <button
+                type="button"
+                class="tl tl-close"
+                id="winCloseBtn"
+                aria-label="Hide window to view full wallpaper"
+                title="Hide window (press H to restore)"
+              ></button>
+              <button
+                type="button"
+                class="tl tl-min"
+                id="winMinBtn"
+                aria-label="Minimize window to dock"
+                title="Minimize to dock"
+              ></button>
+              <button
+                type="button"
+                class="tl tl-zoom"
+                id="winCenterBtn"
+                aria-label="Center window"
+                title="Center window"
+              ></button>
+            </div>
+            <div class="window-titlebar-label">Space Wall</div>
+            <div class="window-titlebar-end">
+              <button
+                type="button"
+                class="titlebar-icon-btn"
+                id="themeToggle"
+                title="Switch Light / Dark appearance"
+                aria-label="Switch Light or Dark appearance"
+              >
+                <svg class="icon-sun" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="app-shell">
+            <div class="app-header">
+              <img class="app-brand-icon" src="/icon.png" alt="" width="28" height="28" />
+              <div class="app-brand-copy">
+                <div class="app-brand-title">Space Wall</div>
+                <div class="app-brand-subtitle">Hubble Space Telescope</div>
+              </div>
+            </div>
+
+            <div class="app-card preview-card">
+              <div class="preview-frame">
+                <img
+                  id="previewImg"
+                  src="/previews/heic0604a.jpg"
+                  alt="Current Hubble Space Telescope wallpaper"
+                />
+                <div class="updating-pill" id="updatingPill" hidden>
+                  <span class="spinner spinner--small"></span>
+                  <span>Updating</span>
+                </div>
+              </div>
+
+              <div class="preview-meta">
+                <div class="image-title" id="imageTitle">
+                  The magnificent starburst galaxy Messier 82
+                </div>
+                <p class="meta-row" id="metaRow">2006 &middot; 9500 &times; 7400</p>
+                <p class="credit-row" id="creditRow">
+                  Credit: NASA, ESA and the Hubble Heritage Team (STScI/AURA)
+                </p>
+                <div class="meta-actions">
+                  <a
+                    id="detailsLink"
+                    class="text-link"
+                    href="https://esahubble.org/images/heic0604a/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    ESA/Hubble &#8599;
+                  </a>
+                  <a
+                    id="fullImageLink"
+                    class="text-link text-link--muted"
+                    href="https://cdn.esahubble.org/archives/images/large/heic0604a.jpg"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Full Original
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-primary" id="nextBtn">
+                <span class="spinner spinner--small" id="nextSpinner" hidden></span>
+                <svg id="nextIcon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                  <path d="M16 16h5v5"></path>
+                </svg>
+                <span id="nextBtnLabel">Next Wallpaper</span>
+              </button>
+
+              <button type="button" class="btn btn-secondary" id="pauseBtn">
+                <span id="pauseBtnLabel">Pause</span>
+              </button>
+            </div>
+
+            <div class="app-card settings-card">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="frequencySelect">Change wallpaper</label>
+                  <p>How often to fetch a new photo</p>
+                </div>
+                <div class="select-wrap">
+                  <select id="frequencySelect" class="select">
+                    <option value="manual">Manual only</option>
+                    <option value="demo15s">Every 15s (live)</option>
+                    <option value="every15Minutes">Every 15 minutes</option>
+                    <option value="hourly" selected>Every hour</option>
+                    <option value="daily">Daily</option>
+                  </select>
+                  <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 6.25L8 3.25L11 6.25"></path>
+                    <path d="M5 9.75L8 12.75L11 9.75"></path>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="displaySelect">Displays</label>
+                  <p>Where the wallpaper is applied</p>
+                </div>
+                <div class="select-wrap">
+                  <select id="displaySelect" class="select">
+                    <option value="allDisplays" selected>All displays</option>
+                    <option value="mainDisplay">Main display</option>
+                  </select>
+                  <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 6.25L8 3.25L11 6.25"></path>
+                    <path d="M5 9.75L8 12.75L11 9.75"></path>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <footer class="app-footer">
+              <span id="statusText">Next change in 1 hr</span>
+              <span class="pool-indicator" id="poolIndicator">1 / 8 loaded</span>
+            </footer>
+          </div>
+        </section>
+      </main>
+
+      <!-- Minimal creator attribution pill (bottom-left) -->
+      <a
+        class="credit-pill"
+        href="https://yuvraj.tech"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span>Built by</span>
+        <strong>yuvraj.tech</strong>
+        <span class="credit-arrow" aria-hidden="true">&#8599;</span>
+      </a>
+
+      <!-- Minimal Floating Downloads Sheet (opens above the dock) -->
+      <aside
+        class="downloads-sheet"
+        id="downloadsSheet"
+        aria-label="Download Space Wall"
+        data-open="false"
+        aria-hidden="true"
+        inert
+      >
+        <div class="sheet-header">
+          <div class="sheet-brand">
+            <img src="/icon.png" alt="" width="22" height="22" />
+            <div>
+              <div class="sheet-title">Download Space Wall</div>
+              <div class="sheet-sub" id="sheetVersion">v1.0.0 &middot; Free &middot; No account required</div>
+            </div>
+          </div>
           <button
             type="button"
-            class="icon-btn"
-            id="themeToggle"
-            aria-label="Toggle color theme"
-            title="Toggle light or dark mode"
+            class="sheet-close"
+            id="sheetCloseBtn"
+            aria-label="Close downloads"
           >
-            <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
+            &times;
           </button>
-        </nav>
-      </div>
-    </header>
+        </div>
 
-    <main>
-      <section class="hero">
-        <div class="container hero-inner">
-          <p class="eyebrow">ESA / Hubble Space Telescope Archive</p>
-          <h1>Real Hubble observations, silently framed on your desktop.</h1>
-          <p class="hero-copy">
-            A quiet, lightweight desktop app that fetches verified full-resolution photographs from
-            Hubble and sets them across your displays. No accounts, no bloat, no artist renders.
+        <div class="sheet-platforms">
+          <div class="platform-group" data-platform="macos">
+            <div class="platform-head">
+              <span class="platform-name">macOS</span>
+              <span class="platform-meta">macOS 14+ &middot; Apple Silicon &middot; SwiftUI</span>
+            </div>
+            <div class="platform-actions">
+              <a class="dl-row" data-release-id="macos" href="/download/macos">
+                <span class="dl-row-main">
+                  <strong>Download .dmg</strong>
+                  <span class="dl-row-file">SpaceWall-1.0.0-macOS-arm64.dmg</span>
+                </span>
+                <span class="dl-row-size" data-size-for="macos"></span>
+              </a>
+            </div>
+          </div>
+
+          <div class="platform-group" data-platform="windows">
+            <div class="platform-head">
+              <span class="platform-name">Windows</span>
+              <span class="platform-meta">Windows 10 / 11 &middot; 64-bit</span>
+            </div>
+            <div class="platform-actions">
+              <a class="dl-row" data-release-id="windows-exe" href="/download/windows-exe">
+                <span class="dl-row-main">
+                  <strong>Installer (.exe)</strong>
+                  <span class="dl-row-file">NSIS Setup</span>
+                </span>
+                <span class="dl-row-size" data-size-for="windows-exe"></span>
+              </a>
+              <a class="dl-row" data-release-id="windows-msi" href="/download/windows-msi">
+                <span class="dl-row-main">
+                  <strong>MSI Package (.msi)</strong>
+                  <span class="dl-row-file">Windows Installer</span>
+                </span>
+                <span class="dl-row-size" data-size-for="windows-msi"></span>
+              </a>
+            </div>
+          </div>
+
+          <div class="platform-group" data-platform="linux">
+            <div class="platform-head">
+              <span class="platform-name">Linux</span>
+              <span class="platform-meta">GNOME, KDE, XFCE, Hyprland, Sway &middot; x86_64</span>
+            </div>
+            <div class="platform-actions">
+              <a class="dl-row" data-release-id="linux-deb" href="/download/linux-deb">
+                <span class="dl-row-main">
+                  <strong>Debian / Ubuntu (.deb)</strong>
+                  <span class="dl-row-file">amd64 package</span>
+                </span>
+                <span class="dl-row-size" data-size-for="linux-deb"></span>
+              </a>
+              <a class="dl-row" data-release-id="linux-appimage" href="/download/linux-appimage">
+                <span class="dl-row-main">
+                  <strong>Universal (.AppImage)</strong>
+                  <span class="dl-row-file">x86_64 portable</span>
+                </span>
+                <span class="dl-row-size" data-size-for="linux-appimage"></span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <details class="sheet-note">
+          <summary>First-launch note (unsigned builds)</summary>
+          <p>
+            <strong>macOS:</strong> Right-click <code>Space Wall.app</code> &rarr; <strong>Open</strong>, or run
+            <code>xattr -cr "/Applications/Space Wall.app"</code>.
           </p>
-
-          <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" id="primaryDownloadBtn" href="#downloads">
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span id="primaryDownloadLabel">Download Space Wall</span>
-              <span class="btn-meta" id="primaryDownloadMeta"></span>
-            </a>
-
-            <div class="secondary-os" id="secondaryOsLinks">
-              <span>Also for</span>
-              <a href="#downloads" data-jump="macos">macOS</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="#downloads" data-jump="windows">Windows</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="#downloads" data-jump="linux">Linux</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="showcase" aria-label="Interactive Space Wall preview">
-        <div class="container">
-          <div class="desktop-frame">
-            <img
-              id="desktopWallpaper"
-              class="desktop-wallpaper"
-              src="/previews/heic0604a.jpg"
-              alt="The magnificent starburst galaxy Messier 82 captured by Hubble"
-            />
-            <div class="desktop-menubar" aria-hidden="true">
-              <div class="menubar-left">
-                <span class="menubar-dot"></span>
-                <span>Space Wall</span>
-              </div>
-              <div class="menubar-right">
-                <img src="/icon.png" alt="" width="14" height="14" />
-                <span>Every hour</span>
-              </div>
-            </div>
-
-            <div class="app-window">
-              <div class="app-header">
-                <img src="/icon.png" alt="" width="24" height="24" />
-                <div>
-                  <div class="app-title">Space Wall</div>
-                  <div class="app-subtitle">Hubble Space Telescope</div>
-                </div>
-              </div>
-
-              <div class="app-preview-card">
-                <div class="app-preview-media">
-                  <img
-                    id="cardPreviewImg"
-                    src="/previews/heic0604a.jpg"
-                    alt="Current Hubble observation preview"
-                  />
-                </div>
-                <div class="app-preview-meta">
-                  <div class="app-image-title" id="demoTitle">
-                    The magnificent starburst galaxy Messier 82
-                  </div>
-                  <div class="app-image-spec" id="demoSpec">2006 &middot; 9500 &times; 7400</div>
-                  <div class="app-image-credit" id="demoCredit">
-                    Credit: NASA, ESA and the Hubble Heritage Team (STScI/AURA)
-                  </div>
-                </div>
-              </div>
-
-              <div class="app-controls">
-                <button type="button" class="btn btn-primary btn-sm" id="demoNextBtn">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                    <path d="M3 3v5h5"></path>
-                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
-                    <path d="M16 16h5v5"></path>
-                  </svg>
-                  <span>Next Wallpaper</span>
-                </button>
-                <a
-                  class="btn btn-secondary btn-sm"
-                  id="demoDetailsLink"
-                  href="https://esahubble.org/images/heic0604a/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  ESA/Hubble &#8599;
-                </a>
-              </div>
-            </div>
-          </div>
-          <p class="showcase-caption" id="showcaseCaption">
-            Click <strong>Next Wallpaper</strong> above to preview real Hubble archive observations.
+          <p>
+            <strong>Windows:</strong> On SmartScreen, choose <strong>More info</strong> &rarr; <strong>Run anyway</strong>.
           </p>
-        </div>
-      </section>
+        </details>
+      </aside>
 
-      <section class="principles">
-        <div class="container">
-          <div class="principles-grid">
-            <article class="principle-card">
-              <h2>Pure Hubble observations</h2>
-              <p>
-                Every candidate is checked against the official ESA/Hubble archive metadata for
-                <code>Type: Observation</code>. Artist impressions, diagrams, and ground-telescope
-                composites are filtered out automatically.
-              </p>
-            </article>
+      <!-- Floating Elevated macOS-Style Minimal Download Dock -->
+      <nav class="macos-dock" aria-label="Space Wall dock and downloads">
+        <button
+          type="button"
+          class="dock-app-btn is-open"
+          id="dockAppBtn"
+          title="Show or hide Space Wall window"
+        >
+          <img src="/icon.png" alt="Space Wall" width="32" height="32" />
+          <span class="dock-dot" aria-hidden="true"></span>
+        </button>
 
-            <article class="principle-card">
-              <h2>Full resolution, verified</h2>
-              <p>
-                Downloads native widescreen originals up to 10,000 px with an automatic 4K UHD
-                fallback, then validates JPEG scan completeness before anything touches your screen.
-              </p>
-            </article>
+        <div class="dock-sep" aria-hidden="true"></div>
 
-            <article class="principle-card">
-              <h2>Quietly in your tray</h2>
-              <p>
-                Rotate every 15 minutes to daily, switch to manual mode, or pause anytime. Built in
-                native SwiftUI for macOS and lightweight Rust + Tauri for Windows and Linux.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
+        <a class="dock-download-primary" id="primaryDownloadBtn" href="/download/macos">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span id="primaryDownloadLabel">Download for macOS</span>
+          <span class="dock-size" id="primaryDownloadMeta"></span>
+        </a>
 
-      <section class="downloads" id="downloads">
-        <div class="container">
-          <div class="section-head">
-            <h2>Download Space Wall</h2>
-            <p>Free, lightweight desktop builds for macOS, Windows, and Linux.</p>
-          </div>
-
-          <div class="download-grid">
-            <article class="download-card" data-platform="macos">
-              <div class="download-card-top">
-                <div>
-                  <h3>macOS</h3>
-                  <p class="platform-sub">macOS 14+ &middot; Apple Silicon &middot; Native SwiftUI</p>
-                </div>
-                <span class="platform-badge" id="badge-macos">Detected</span>
-              </div>
-              <div class="download-buttons">
-                <a
-                  class="btn btn-primary download-link"
-                  data-release-id="macos"
-                  href="/download/macos"
-                >
-                  <span>Download .dmg</span>
-                  <span class="file-size" data-size-for="macos"></span>
-                </a>
-              </div>
-              <div class="checksum-row" data-sha-row="macos" hidden>
-                <span class="checksum-label">SHA-256</span>
-                <code class="checksum-val" data-sha-for="macos"></code>
-                <button type="button" class="copy-btn" data-copy-sha="macos">Copy</button>
-              </div>
-            </article>
-
-            <article class="download-card" data-platform="windows">
-              <div class="download-card-top">
-                <div>
-                  <h3>Windows</h3>
-                  <p class="platform-sub">Windows 10 / 11 &middot; 64-bit &middot; Rust + Tauri</p>
-                </div>
-                <span class="platform-badge" id="badge-windows">Detected</span>
-              </div>
-              <div class="download-buttons">
-                <a
-                  class="btn btn-primary download-link"
-                  data-release-id="windows-exe"
-                  href="/download/windows-exe"
-                >
-                  <span>Installer (.exe)</span>
-                  <span class="file-size" data-size-for="windows-exe"></span>
-                </a>
-                <a
-                  class="btn btn-secondary download-link"
-                  data-release-id="windows-msi"
-                  href="/download/windows-msi"
-                >
-                  <span>MSI Package (.msi)</span>
-                  <span class="file-size" data-size-for="windows-msi"></span>
-                </a>
-              </div>
-              <div class="checksum-row" data-sha-row="windows-exe" hidden>
-                <span class="checksum-label">SHA-256</span>
-                <code class="checksum-val" data-sha-for="windows-exe"></code>
-                <button type="button" class="copy-btn" data-copy-sha="windows-exe">Copy</button>
-              </div>
-            </article>
-
-            <article class="download-card" data-platform="linux">
-              <div class="download-card-top">
-                <div>
-                  <h3>Linux</h3>
-                  <p class="platform-sub">GNOME, KDE, XFCE, Hyprland, Sway &middot; x86_64</p>
-                </div>
-                <span class="platform-badge" id="badge-linux">Detected</span>
-              </div>
-              <div class="download-buttons">
-                <a
-                  class="btn btn-primary download-link"
-                  data-release-id="linux-deb"
-                  href="/download/linux-deb"
-                >
-                  <span>Debian / Ubuntu (.deb)</span>
-                  <span class="file-size" data-size-for="linux-deb"></span>
-                </a>
-                <a
-                  class="btn btn-secondary download-link"
-                  data-release-id="linux-appimage"
-                  href="/download/linux-appimage"
-                >
-                  <span>Universal (.AppImage)</span>
-                  <span class="file-size" data-size-for="linux-appimage"></span>
-                </a>
-              </div>
-              <div class="checksum-row" data-sha-row="linux-deb" hidden>
-                <span class="checksum-label">SHA-256</span>
-                <code class="checksum-val" data-sha-for="linux-deb"></code>
-                <button type="button" class="copy-btn" data-copy-sha="linux-deb">Copy</button>
-              </div>
-            </article>
-          </div>
-
-          <details class="install-note">
-            <summary>First-launch note for macOS &amp; Windows</summary>
-            <div class="install-note-body">
-              <p>
-                <strong>macOS:</strong> Space Wall is currently ad-hoc signed. After dragging
-                <code>Space Wall.app</code> to <code>Applications</code>, either right-click the app
-                and choose <strong>Open</strong>, or clear the download quarantine once in Terminal:
-              </p>
-              <pre><code>xattr -cr "/Applications/Space Wall.app"</code></pre>
-              <p>
-                <strong>Windows:</strong> If Windows Defender SmartScreen prompts on first run,
-                select <strong>More info</strong> &rarr; <strong>Run anyway</strong>.
-              </p>
-            </div>
-          </details>
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer">
-      <div class="container footer-inner">
-        <span>Space Wall &middot; <a href="https://spacewall.app">spacewall.app</a></span>
-        <span>
-          Imagery from the
-          <a href="https://esahubble.org/images/archive/wallpapers/" target="_blank" rel="noopener noreferrer">
-            ESA/Hubble Archive
-          </a>
-          (CC BY 4.0)
-        </span>
-      </div>
-    </footer>
+        <button
+          type="button"
+          class="dock-platforms-btn"
+          id="allPlatformsBtn"
+          aria-expanded="false"
+          aria-controls="downloadsSheet"
+        >
+          <span>macOS &middot; Windows &middot; Linux</span>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+      </nav>
+    </div>
 
     <script src="/app.js" defer></script>
   </body>
