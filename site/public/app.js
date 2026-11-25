@@ -1,4 +1,79 @@
 (() => {
+  // Fail-safe PostHog US analytics loader (first-party /ingest reverse proxy)
+  const analytics = {
+    ready: false,
+    disabled: false,
+    queue: [],
+  };
+
+  function track(event, properties = {}) {
+    if (analytics.disabled) return;
+    try {
+      if (analytics.ready && window.posthog?.capture) {
+        window.posthog.capture(event, properties);
+      } else if (analytics.queue.length < 30) {
+        analytics.queue.push([event, properties]);
+      }
+    } catch {
+      // ignore analytics errors
+    }
+  }
+
+  async function initAnalytics() {
+    try {
+      const res = await fetch("/api/config");
+      if (!res.ok) {
+        analytics.disabled = true;
+        analytics.queue.length = 0;
+        return;
+      }
+      const cfg = await res.json();
+      const token = typeof cfg?.posthogToken === "string" ? cfg.posthogToken.trim() : "";
+      const host = typeof cfg?.posthogHost === "string" ? cfg.posthogHost : "/ingest";
+      if (!token) {
+        analytics.disabled = true;
+        analytics.queue.length = 0;
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = `${host}/static/array.js`;
+      script.onload = () => {
+        try {
+          if (!window.posthog?.init) {
+            analytics.disabled = true;
+            analytics.queue.length = 0;
+            return;
+          }
+          window.posthog.init(token, {
+            api_host: host,
+            ui_host: "https://us.posthog.com",
+            person_profiles: "identified_only",
+            capture_pageview: true,
+            capture_pageleave: true,
+            persistence: "localStorage",
+          });
+          analytics.ready = true;
+          for (const [ev, props] of analytics.queue.splice(0)) {
+            window.posthog.capture(ev, props);
+          }
+        } catch {
+          analytics.disabled = true;
+          analytics.queue.length = 0;
+        }
+      };
+      script.onerror = () => {
+        analytics.disabled = true;
+        analytics.queue.length = 0;
+      };
+      document.head.appendChild(script);
+    } catch {
+      analytics.disabled = true;
+      analytics.queue.length = 0;
+    }
+  }
+
   // Initial 8 verified pure-Hubble observations (2048x1536, hosted locally on Workers Assets)
   const INITIAL_WALLPAPERS = [
     {
@@ -190,6 +265,7 @@
   const pauseBtn = document.getElementById("pauseBtn");
   const pauseBtnLabel = document.getElementById("pauseBtnLabel");
   const frequencySelect = document.getElementById("frequencySelect");
+  const displaySelect = document.getElementById("displaySelect");
 
   function applyMetadata(item) {
     if (imageTitle) imageTitle.textContent = item.title;
@@ -212,7 +288,7 @@
     if (updatingPill) updatingPill.hidden = !loading;
   }
 
-  async function goNextWallpaper() {
+  async function goNextWallpaper(trigger = "button") {
     if (state.isSwitching) return;
     state.isSwitching = true;
 
@@ -255,6 +331,7 @@
         state.index = nextIdx;
         applyMetadata(candidate);
         warmUpcoming(3);
+        track("preview_wallpaper_cycled", { image_id: candidate.id, trigger });
         loaded = true;
         break;
       } catch {
@@ -299,7 +376,7 @@
     const ms = intervalsMs[state.frequency];
     if (ms && !state.isPaused) {
       state.autoTimer = setInterval(() => {
-        goNextWallpaper();
+        goNextWallpaper("auto");
       }, ms);
     }
   }
@@ -309,6 +386,11 @@
     if (state.frequency !== "manual") state.isPaused = false;
     updateScheduleUi();
     resetAutoTimer();
+    track("preview_setting_changed", { setting: "frequency", value: state.frequency });
+  });
+
+  displaySelect?.addEventListener("change", () => {
+    track("preview_setting_changed", { setting: "displays", value: displaySelect.value });
   });
 
   pauseBtn?.addEventListener("click", () => {
@@ -316,9 +398,10 @@
     state.isPaused = !state.isPaused;
     updateScheduleUi();
     resetAutoTimer();
+    track("preview_setting_changed", { setting: "paused", value: state.isPaused });
   });
 
-  nextBtn?.addEventListener("click", goNextWallpaper);
+  nextBtn?.addEventListener("click", () => goNextWallpaper("button"));
 
   // Theme toggle (switches Space Wall window + dock between Light parchment & Dark obsidian)
   const root = document.documentElement;
@@ -334,6 +417,7 @@
     const next = currentlyDark ? "light" : "dark";
     root.dataset.theme = next;
     localStorage.setItem("spacewall-theme", next);
+    track("preview_setting_changed", { setting: "theme", value: next });
   });
 
   // Show / Hide floating Space Wall window (instant on keyboard, smooth on click)
@@ -423,10 +507,14 @@
 
   function setSheetOpen(open) {
     if (!downloadsSheet) return;
+    const wasOpen = downloadsSheet.dataset.open === "true";
     downloadsSheet.dataset.open = String(open);
     downloadsSheet.setAttribute("aria-hidden", String(!open));
     downloadsSheet.inert = !open;
     allPlatformsBtn?.setAttribute("aria-expanded", String(open));
+    if (!wasOpen && open) {
+      track("downloads_sheet_opened", { detected_os: detected });
+    }
   }
 
   function closeDownloadsSheet() {
@@ -449,6 +537,7 @@
   copyQuarantineBtn?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText('xattr -cr "/Applications/Space Wall.app"');
+      track("quarantine_cmd_copied", { platform: "macos" });
       copyQuarantineBtn.textContent = "Copied";
       setTimeout(() => {
         copyQuarantineBtn.textContent = "Copy";
@@ -473,12 +562,12 @@
     }
     if (e.code === "Space" || e.key === "ArrowRight") {
       e.preventDefault();
-      goNextWallpaper();
+      goNextWallpaper("keyboard");
     } else if (e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey) {
       setWindowHidden(!state.windowHidden, true);
     } else if (e.key.toLowerCase() === "r" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      goNextWallpaper();
+      goNextWallpaper("keyboard");
     }
   });
 
@@ -509,6 +598,39 @@
     linux: { id: "linux-deb", label: "Download for Linux" },
   };
 
+  const RELEASE_META = {
+    macos: { platform: "macos", format: ".dmg" },
+    "windows-exe": { platform: "windows", format: ".exe" },
+    "windows-msi": { platform: "windows", format: ".msi" },
+    "linux-deb": { platform: "linux", format: ".deb" },
+    "linux-appimage": { platform: "linux", format: ".AppImage" },
+  };
+  let releasesById = new Map();
+
+  function trackDownloadClick(releaseId, source) {
+    const hydrated = releasesById.get(releaseId);
+    const fallback = RELEASE_META[releaseId] || {};
+    track("download_clicked", {
+      release_id: releaseId,
+      platform: hydrated?.platform || fallback.platform || detected,
+      format: hydrated?.format || fallback.format || "",
+      source,
+      detected_os: detected,
+    });
+  }
+
+  document.getElementById("primaryDownloadBtn")?.addEventListener("click", () => {
+    const primarySpec = PRIMARY_BY_OS[detected] || PRIMARY_BY_OS.macos;
+    trackDownloadClick(primarySpec.id, "dock");
+  });
+
+  document.querySelectorAll("#downloadsSheet .dl-row[data-release-id]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const id = el.getAttribute("data-release-id");
+      if (id) trackDownloadClick(id, "sheet");
+    });
+  });
+
   async function loadReleases() {
     try {
       const res = await fetch("/api/releases");
@@ -521,6 +643,7 @@
       }
 
       const byId = new Map((data.releases || []).map((r) => [r.id, r]));
+      releasesById = byId;
       const primarySpec = PRIMARY_BY_OS[detected] || PRIMARY_BY_OS.macos;
       const primaryRelease = byId.get(primarySpec.id);
       const primaryBtn = document.getElementById("primaryDownloadBtn");
@@ -555,6 +678,7 @@
   }
 
   // Boot
+  initAnalytics();
   applyMetadata(state.pool[0]);
   updateScheduleUi();
   preloadImage(state.pool[0].src).catch(() => {});

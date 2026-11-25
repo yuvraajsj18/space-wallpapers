@@ -75,6 +75,8 @@ const RELEASE_SPECS: readonly ReleaseSpec[] = [
 ] as const;
 
 const REDIRECT_HOSTS = new Set(["www.spacewall.app", "space.yuvraj.tech"]);
+const POSTHOG_API_HOST = "https://us.i.posthog.com";
+const POSTHOG_ASSETS_HOST = "https://us-assets.i.posthog.com";
 
 const EXCLUDED_KEYWORDS = [
   "artist's impression",
@@ -106,7 +108,7 @@ const EXCLUDED_KEYWORDS = [
 ];
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const version = env.APP_VERSION || "1.0.0";
     const canonicalOrigin = env.CANONICAL_ORIGIN || "https://spacewall.app";
@@ -128,6 +130,28 @@ export default {
       return Response.redirect(target, 301);
     }
 
+    // Public client analytics configuration (PostHog US token + first-party reverse-proxy path)
+    if (url.pathname === "/api/config" && request.method === "GET") {
+      return new Response(
+        JSON.stringify({
+          posthogToken: env.POSTHOG_PROJECT_TOKEN || null,
+          posthogHost: "/ingest",
+        }),
+        {
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+          },
+        }
+      );
+    }
+
+    // First-party PostHog US reverse proxy (/ingest/* -> us.i.posthog.com, /ingest/static/* -> us-assets.i.posthog.com)
+    if (url.pathname === "/ingest" || url.pathname.startsWith("/ingest/")) {
+      return handlePostHogProxy(request, url);
+    }
+
     // Release metadata API (reads real sizes & checksums from R2)
     if (url.pathname === "/api/releases" && request.method === "GET") {
       return handleReleasesManifest(env, version);
@@ -140,14 +164,14 @@ export default {
         .split("/")
         .filter(Boolean);
       if (parts.length === 3) {
-        return handleTauriUpdater(env, parts[0], parts[1], parts[2]);
+        return handleTauriUpdater(request, env, ctx, parts[0], parts[1], parts[2]);
       }
       return new Response("Invalid updater path", { status: 400 });
     }
 
     // Sparkle 2 macOS appcast feed
     if (url.pathname === "/appcast.xml" && (request.method === "GET" || request.method === "HEAD")) {
-      return handleSparkleAppcast(request, env);
+      return handleSparkleAppcast(request, env, ctx);
     }
 
     // Direct streaming updater artifacts (Sparkle .zip & signed Tauri bundles)
@@ -165,7 +189,7 @@ export default {
     // Direct streaming binary download from R2
     if (url.pathname.startsWith("/download/")) {
       const id = url.pathname.slice("/download/".length).replace(/\/+$/, "");
-      return handleDownload(request, env, version, id);
+      return handleDownload(request, env, ctx, version, id);
     }
 
     // Serve static site assets from Workers Assets binding
@@ -379,6 +403,7 @@ async function handleReleasesManifest(env: Env, version: string): Promise<Respon
 async function handleDownload(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   version: string,
   id: string
 ): Promise<Response> {
@@ -425,6 +450,14 @@ async function handleDownload(
     })
   );
 
+  capturePostHog(env, ctx, "installer_downloaded", computeAnonymousDistinctId(request), {
+    release_id: spec.id,
+    platform: spec.platform,
+    format: spec.format,
+    version,
+    country: getRequestCountry(request),
+  });
+
   const headers = buildDownloadHeaders(spec, filename, object);
   return new Response(object.body, { status: 200, headers });
 }
@@ -470,30 +503,49 @@ function compareSemver(a: string, b: string): number {
 }
 
 async function handleTauriUpdater(
+  request: Request,
   env: Env,
+  ctx: ExecutionContext,
   target: string,
   arch: string,
   currentVersion: string
 ): Promise<Response> {
+  const normalizedTarget = target.toLowerCase();
+  const normalizedArch = arch.toLowerCase();
+  const trackUpdaterCheck = (updateAvailable: boolean) => {
+    capturePostHog(env, ctx, "updater_checked", computeAnonymousDistinctId(request), {
+      platform: normalizedTarget,
+      arch: normalizedArch,
+      current_version: currentVersion,
+      update_available: updateAvailable,
+      country: getRequestCountry(request),
+    });
+  };
+
   try {
     const obj = await env.RELEASES.get("updater/latest.json");
     if (!obj) {
+      trackUpdaterCheck(false);
       return new Response(null, { status: 204 });
     }
     const manifest = (await obj.json()) as TauriLatestManifest;
     if (!manifest?.version || !manifest.platforms) {
+      trackUpdaterCheck(false);
       return new Response(null, { status: 204 });
     }
     if (compareSemver(manifest.version, currentVersion) <= 0) {
+      trackUpdaterCheck(false);
       return new Response(null, { status: 204 });
     }
 
-    const platformKey = `${target.toLowerCase()}-${arch.toLowerCase()}`;
+    const platformKey = `${normalizedTarget}-${normalizedArch}`;
     const entry = manifest.platforms[platformKey];
     if (!entry?.url || !entry?.signature) {
+      trackUpdaterCheck(false);
       return new Response(null, { status: 204 });
     }
 
+    trackUpdaterCheck(true);
     return new Response(
       JSON.stringify({
         version: manifest.version,
@@ -525,7 +577,11 @@ async function handleTauriUpdater(
   }
 }
 
-async function handleSparkleAppcast(request: Request, env: Env): Promise<Response> {
+async function handleSparkleAppcast(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
   const key = "updater/appcast.xml";
   if (request.method === "HEAD") {
     const head = await env.RELEASES.head(key);
@@ -545,6 +601,20 @@ async function handleSparkleAppcast(request: Request, env: Env): Promise<Respons
     return new Response("Appcast not published yet", { status: 404 });
   }
 
+  const ua = request.headers.get("user-agent") || "";
+  const versionMatch = /Space\s*Wall\/([^\s/]+)/i.exec(ua);
+  const currentVersion = versionMatch?.[1] ?? null;
+  const latestVersion = env.APP_VERSION || "1.0.0";
+  const updateAvailable = currentVersion ? compareSemver(latestVersion, currentVersion) > 0 : null;
+
+  capturePostHog(env, ctx, "updater_checked", computeAnonymousDistinctId(request), {
+    platform: "macos",
+    arch: "arm64",
+    current_version: currentVersion,
+    update_available: updateAvailable,
+    country: getRequestCountry(request),
+  });
+
   return new Response(obj.body, {
     status: 200,
     headers: {
@@ -554,6 +624,88 @@ async function handleSparkleAppcast(request: Request, env: Env): Promise<Respons
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+async function handlePostHogProxy(request: Request, url: URL): Promise<Response> {
+  const strippedPath = url.pathname.slice("/ingest".length) || "/";
+  const isStatic = strippedPath.startsWith("/static/");
+  const upstreamBase = isStatic ? POSTHOG_ASSETS_HOST : POSTHOG_API_HOST;
+  const upstreamUrl = `${upstreamBase}${strippedPath}${url.search}`;
+
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  headers.delete("host");
+
+  try {
+    const init: RequestInit = {
+      method: request.method,
+      headers,
+      redirect: "follow",
+    };
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      init.body = request.body;
+    }
+    const upstream = await fetch(upstreamUrl, init);
+    const outHeaders = new Headers(upstream.headers);
+    outHeaders.delete("set-cookie");
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: outHeaders,
+    });
+  } catch {
+    return new Response("Analytics upstream unavailable", { status: 502 });
+  }
+}
+
+function getRequestCountry(request: Request): string | null {
+  const cf = (request as Request & { cf?: { country?: unknown } }).cf;
+  return typeof cf?.country === "string" ? cf.country : null;
+}
+
+async function computeAnonymousDistinctId(request: Request): Promise<string> {
+  const day = new Date().toISOString().slice(0, 10);
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const ua = request.headers.get("user-agent") || "unknown";
+  const data = new TextEncoder().encode(`${day}|${ip}|${ua}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const hex = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `anon_${hex.slice(0, 24)}`;
+}
+
+function capturePostHog(
+  env: Env,
+  ctx: ExecutionContext,
+  event: string,
+  distinctId: string | Promise<string>,
+  properties: Record<string, unknown>
+): void {
+  const token = env.POSTHOG_PROJECT_TOKEN;
+  if (!token) return;
+  ctx.waitUntil(
+    (async () => {
+      try {
+        const resolvedId = await distinctId;
+        await fetch(`${POSTHOG_API_HOST}/capture/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            api_key: token,
+            event,
+            distinct_id: resolvedId,
+            properties: {
+              ...properties,
+              $process_person_profile: false,
+            },
+          }),
+        });
+      } catch {
+        // never impact user request
+      }
+    })()
+  );
 }
 
 async function handleUpdaterDownload(

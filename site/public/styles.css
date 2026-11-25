@@ -899,6 +899,19 @@ body {
   gap: 6px;
 }
 
+.platform-hint {
+  margin-top: 8px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.platform-hint strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
 .dl-row {
   display: flex;
   align-items: center;

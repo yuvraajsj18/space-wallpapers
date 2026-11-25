@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	ASSETS: Fetcher;
 	APP_VERSION: "1.0.0";
 	CANONICAL_ORIGIN: "https://spacewall.app";
+	POSTHOG_PROJECT_TOKEN?: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
