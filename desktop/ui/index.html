@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Space Wallpapers</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <img class="brand-icon" src="icon.png" alt="" width="28" height="28" />
+        <div class="brand-copy">
+          <h1>Space Wallpapers</h1>
+          <p>Hubble Space Telescope</p>
+        </div>
+      </header>
+
+      <section class="card preview-card">
+        <div class="preview-frame" id="previewFrame">
+          <img id="previewImg" alt="Current Hubble wallpaper" hidden />
+          <div class="preview-placeholder" id="previewPlaceholder">
+            <span class="spinner" id="placeholderSpinner" hidden></span>
+            <p id="placeholderText">No wallpaper applied yet</p>
+          </div>
+          <div class="updating-pill" id="updatingPill" hidden>
+            <span class="spinner spinner--small"></span>
+            <span>Updating</span>
+          </div>
+        </div>
+
+        <div class="preview-meta">
+          <h2 id="imageTitle">Hubble Space Telescope</h2>
+          <p class="meta-row" id="metaRow">
+            Real high-resolution photographs from the ESA/Hubble archive.
+          </p>
+          <p class="credit-row" id="creditRow" hidden></p>
+          <div class="meta-actions" id="metaActions" hidden>
+            <button type="button" class="text-link" id="openDetailsBtn">
+              ESA/Hubble ↗
+            </button>
+            <button type="button" class="text-link text-link--muted" id="revealFileBtn">
+              Reveal File
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="action-row">
+        <button type="button" class="btn btn-primary" id="nextBtn">
+          <span class="spinner spinner--small spinner--light" id="nextSpinner" hidden></span>
+          <span id="nextBtnLabel">Next Wallpaper</span>
+        </button>
+        <button type="button" class="btn btn-secondary" id="pauseBtn" hidden>
+          Pause
+        </button>
+      </section>
+
+      <section class="card settings-card">
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="frequencySelect">Change wallpaper</label>
+            <p>How often to fetch a new Hubble image</p>
+          </div>
+          <select id="frequencySelect" class="select">
+            <option value="manual">Manual only</option>
+            <option value="every15Minutes">Every 15 minutes</option>
+            <option value="every30Minutes">Every 30 minutes</option>
+            <option value="hourly">Every hour</option>
+            <option value="every6Hours">Every 6 hours</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="displaySelect">Displays</label>
+            <p>Where the wallpaper is applied</p>
+          </div>
+          <select id="displaySelect" class="select">
+            <option value="allDisplays">All displays</option>
+            <option value="mainDisplay">Main display</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="error-banner" id="errorBanner" hidden>
+        <p id="errorText"></p>
+        <button type="button" class="text-link" id="retryBtn">Retry</button>
+      </section>
+
+      <footer class="footer">
+        <span id="statusText">Scheduled every hour</span>
+      </footer>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

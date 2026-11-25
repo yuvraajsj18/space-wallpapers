@@ -1,0 +1,566 @@
+import Foundation
+import Observation
+import OSLog
+
+@MainActor
+@Observable
+public final class WallpaperStore {
+    public private(set) var settings: AppSettings
+    public private(set) var currentImage: HubbleImage?
+    public private(set) var currentLocalFileURL: URL?
+    public private(set) var isLoading: Bool = false
+    public private(set) var errorMessage: String?
+    public private(set) var nextChangeDate: Date?
+
+    private let apiClient: any HubbleImageFetching
+    private let cache: WallpaperCache
+    private let applier: any WallpaperApplying
+    private let defaults: UserDefaults
+    private let now: @Sendable () -> Date
+    private let shuffleBands: Bool
+    private let logger = Logger(subsystem: "com.yuvraj.SpaceWallpapers", category: "WallpaperStore")
+
+    private var catalogPool: [HubbleImage] = []
+    private var recentImageIDs: [String] = []
+    private var recentContentHashes: [String] = []
+    private var currentContentHash: String?
+    private var nextPageNumber: Int = 1
+    private var pagesCheckedWithoutUnseen: Int = 0
+    private var schedulerTask: Task<Void, Never>?
+    private var activeFetchTask: Task<Void, Never>?
+    private var activeFetchID: UUID?
+    private var activeFetchIsAutomatic: Bool = false
+    private var hasStarted: Bool = false
+
+    private enum Keys {
+        static let settings = "space_wallpapers.settings.v1"
+        static let currentImage = "space_wallpapers.current_image.v1"
+        static let currentFilePath = "space_wallpapers.current_file_path.v1"
+        static let currentContentHash = "space_wallpapers.current_hash.v1"
+        static let nextChangeDate = "space_wallpapers.next_change_date.v1"
+        static let nextPageNumber = "space_wallpapers.next_page.v1"
+        static let recentImageIDs = "space_wallpapers.recent_ids.v1"
+        static let recentContentHashes = "space_wallpapers.recent_hashes.v1"
+    }
+
+    public init(
+        apiClient: any HubbleImageFetching = HubbleAPIClient(),
+        cache: WallpaperCache = WallpaperCache(),
+        applier: any WallpaperApplying = NSWorkspaceWallpaperApplier(),
+        defaults: UserDefaults = .standard,
+        now: @escaping @Sendable () -> Date = { Date() },
+        shuffleBands: Bool = true
+    ) {
+        self.apiClient = apiClient
+        self.cache = cache
+        self.applier = applier
+        self.defaults = defaults
+        self.now = now
+        self.shuffleBands = shuffleBands
+
+        if let data = defaults.data(forKey: Keys.settings),
+           let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            self.settings = decoded
+        } else {
+            self.settings = AppSettings()
+        }
+
+        if let path = defaults.string(forKey: Keys.currentFilePath),
+           FileManager.default.fileExists(atPath: path) {
+            self.currentLocalFileURL = URL(fileURLWithPath: path)
+            if let data = defaults.data(forKey: Keys.currentImage),
+               let decoded = try? JSONDecoder().decode(HubbleImage.self, from: data) {
+                self.currentImage = decoded
+            }
+            self.currentContentHash = defaults.string(forKey: Keys.currentContentHash)
+        } else {
+            self.currentLocalFileURL = nil
+            self.currentImage = nil
+            self.currentContentHash = nil
+            defaults.removeObject(forKey: Keys.currentFilePath)
+            defaults.removeObject(forKey: Keys.currentImage)
+            defaults.removeObject(forKey: Keys.currentContentHash)
+        }
+
+        if let storedNext = defaults.object(forKey: Keys.nextChangeDate) as? Date {
+            self.nextChangeDate = storedNext
+        }
+
+        let storedPage = defaults.integer(forKey: Keys.nextPageNumber)
+        if storedPage >= 1 && storedPage <= HubbleAPIClient.maxCatalogPages {
+            self.nextPageNumber = storedPage
+        }
+
+        if let ids = defaults.stringArray(forKey: Keys.recentImageIDs) {
+            self.recentImageIDs = ids
+        }
+
+        if let hashes = defaults.stringArray(forKey: Keys.recentContentHashes) {
+            self.recentContentHashes = hashes
+        }
+    }
+
+    public func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        logger.info("Starting WallpaperStore (frequency=\(self.settings.frequency.rawValue, privacy: .public), paused=\(self.settings.isPaused, privacy: .public))")
+
+        guard isAutoRotationActive else {
+            nextChangeDate = nil
+            persistState()
+            return
+        }
+
+        if currentImage == nil || currentLocalFileURL == nil {
+            startFetch(isAutomatic: true)
+            return
+        }
+
+        if let scheduled = nextChangeDate, scheduled <= now() {
+            startFetch(isAutomatic: true)
+        } else {
+            rescheduleTimer(resetInterval: nextChangeDate == nil)
+        }
+    }
+
+    public func stop() {
+        schedulerTask?.cancel()
+        schedulerTask = nil
+        activeFetchTask?.cancel()
+        activeFetchTask = nil
+        activeFetchID = nil
+        activeFetchIsAutomatic = false
+        isLoading = false
+    }
+
+    public var isAutoRotationActive: Bool {
+        settings.frequency.interval != nil && !settings.isPaused
+    }
+
+    public func requestNextWallpaper() {
+        startFetch(isAutomatic: false)
+    }
+
+    public func applyNextWallpaper() async {
+        if let existing = activeFetchTask {
+            await existing.value
+            return
+        }
+        startFetch(isAutomatic: false)
+        await activeFetchTask?.value
+    }
+
+    public func updateFrequency(_ frequency: ChangeFrequency) {
+        guard settings.frequency != frequency else { return }
+        settings.frequency = frequency
+        if frequency != .manual && settings.isPaused {
+            settings.isPaused = false
+        }
+        logger.info("Updated change frequency to \(frequency.rawValue, privacy: .public)")
+        cancelAutomaticFetchIfRunning()
+        rescheduleTimer(resetInterval: true)
+        persistState()
+    }
+
+    public func updateDisplayScope(_ scope: DisplayScope) {
+        guard settings.displayScope != scope else { return }
+        settings.displayScope = scope
+        logger.info("Updated display scope to \(scope.rawValue, privacy: .public)")
+        persistState()
+
+        if let fileURL = currentLocalFileURL, FileManager.default.fileExists(atPath: fileURL.path) {
+            do {
+                try applier.applyWallpaper(at: fileURL, scope: scope)
+                errorMessage = nil
+            } catch {
+                errorMessage = error.localizedDescription
+                logger.error("Failed to re-apply wallpaper for new display scope: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    public func togglePaused() {
+        guard settings.frequency != .manual else { return }
+        settings.isPaused.toggle()
+        logger.info("Toggled pause state: \(self.settings.isPaused, privacy: .public)")
+        if settings.isPaused {
+            cancelAutomaticFetchIfRunning()
+        }
+        rescheduleTimer(resetInterval: !settings.isPaused)
+        persistState()
+    }
+
+    public func handleSystemWake() {
+        guard hasStarted, isAutoRotationActive, !isLoading, activeFetchTask == nil else { return }
+        logger.info("System woke from sleep; checking wallpaper schedule")
+        if let scheduled = nextChangeDate, scheduled <= now() {
+            startFetch(isAutomatic: true)
+        } else {
+            rescheduleTimer(resetInterval: false)
+        }
+    }
+
+    /// Re-applies the active wallpaper when switching macOS Spaces if any target display shows a different image.
+    public func syncCurrentWallpaperToActiveSpace() {
+        guard let fileURL = currentLocalFileURL, FileManager.default.fileExists(atPath: fileURL.path) else {
+            return
+        }
+        let targetURLs = applier.desktopImageURLs(for: settings.displayScope)
+        let standardized = fileURL.standardizedFileURL
+        guard !targetURLs.isEmpty, !targetURLs.allSatisfy({ $0?.standardizedFileURL == standardized }) else {
+            return
+        }
+        try? applier.applyWallpaper(at: fileURL, scope: settings.displayScope)
+    }
+
+    private func startFetch(isAutomatic: Bool) {
+        guard !isLoading, activeFetchTask == nil else { return }
+        let fetchID = UUID()
+        activeFetchID = fetchID
+        activeFetchIsAutomatic = isAutomatic
+        activeFetchTask = Task { [weak self] in
+            await self?.performFetch(fetchID: fetchID, isAutomatic: isAutomatic)
+        }
+    }
+
+    private func cancelAutomaticFetchIfRunning() {
+        if activeFetchIsAutomatic {
+            activeFetchTask?.cancel()
+            activeFetchTask = nil
+            activeFetchID = nil
+            activeFetchIsAutomatic = false
+            isLoading = false
+        }
+    }
+
+    private func performFetch(fetchID: UUID, isAutomatic: Bool) async {
+        guard activeFetchID == fetchID, !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer {
+            if activeFetchID == fetchID {
+                isLoading = false
+                activeFetchTask = nil
+                activeFetchID = nil
+                activeFetchIsAutomatic = false
+            }
+        }
+
+        do {
+            let maxAttempts = 6
+            var lastError: Error?
+
+            for attempt in 1...maxAttempts {
+                try Task.checkCancellation()
+                guard let rawCandidate = try await drawNextCandidate() else {
+                    throw HubbleAPIError.emptyCatalog
+                }
+
+                var stagedCacheURL: URL?
+                do {
+                    logger.info("Verifying Hubble candidate \(rawCandidate.id, privacy: .public) (attempt \(attempt))")
+                    let candidate = try await apiClient.verifyAndEnrichCandidate(rawCandidate)
+                    try Task.checkCancellation()
+
+                    let saved = try await downloadAndValidate(candidate: candidate)
+                    stagedCacheURL = saved.fileURL
+                    try Task.checkCancellation()
+
+                    // Skip byte-identical duplicates published under multiple ESA/Hubble IDs.
+                    if recentContentHashes.contains(saved.contentHash) {
+                        logger.info("Skipping duplicate image content for \(candidate.id, privacy: .public)")
+                        removeAbandonedCacheFile(saved.fileURL)
+                        stagedCacheURL = nil
+                        recordShownImage(candidate.id)
+                        continue
+                    }
+
+                    try applier.applyWallpaper(at: saved.fileURL, scope: settings.displayScope)
+                    stagedCacheURL = nil
+
+                    let resolvedImage = HubbleImage(
+                        id: candidate.id,
+                        title: candidate.title,
+                        credit: candidate.credit,
+                        dateCaptured: candidate.dateCaptured,
+                        imageURL: candidate.imageURL,
+                        fallbackImageURL: candidate.fallbackImageURL,
+                        detailsURL: candidate.detailsURL,
+                        width: saved.width,
+                        height: saved.height
+                    )
+
+                    currentImage = resolvedImage
+                    currentLocalFileURL = saved.fileURL
+                    currentContentHash = saved.contentHash
+                    recordShownImage(candidate.id)
+                    recordContentHash(saved.contentHash)
+
+                    var protected = applier.currentDesktopImageURLs()
+                    protected.insert(saved.fileURL.standardizedFileURL)
+                    let cacheCopy = cache
+                    Task.detached(priority: .utility) {
+                        cacheCopy.pruneOldWallpapers(keeping: protected)
+                    }
+
+                    rescheduleTimer(resetInterval: true)
+                    persistState()
+                    logger.info("Applied wallpaper \(candidate.id, privacy: .public) (\(saved.width)x\(saved.height))")
+                    return
+                } catch let applyError as WallpaperApplyError {
+                    if let stagedCacheURL {
+                        removeAbandonedCacheFile(stagedCacheURL)
+                    }
+                    throw applyError
+                } catch {
+                    if let stagedCacheURL {
+                        removeAbandonedCacheFile(stagedCacheURL)
+                    }
+                    if Self.isCancellation(error) {
+                        logger.info("Wallpaper download cancelled; leaving current schedule intact")
+                        return
+                    }
+                    lastError = error
+                    logger.warning("Candidate \(rawCandidate.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    recordShownImage(rawCandidate.id)
+                }
+            }
+
+            throw lastError ?? HubbleAPIError.emptyCatalog
+        } catch {
+            if Self.isCancellation(error) {
+                logger.info("Wallpaper update cancelled; leaving current schedule intact")
+                return
+            }
+            errorMessage = error.localizedDescription
+            logger.error("Failed to apply next wallpaper: \(error.localizedDescription, privacy: .public)")
+            let deadlineOverdue = nextChangeDate.map { $0 <= now() } ?? false
+            if isAutomatic || deadlineOverdue {
+                scheduleRetryIfNeeded()
+            }
+        }
+    }
+
+    private func removeAbandonedCacheFile(_ fileURL: URL) {
+        let active = applier.currentDesktopImageURLs()
+        if !active.contains(fileURL.standardizedFileURL) {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+    }
+
+    private func downloadAndValidate(candidate: HubbleImage) async throws -> WallpaperCache.SavedWallpaper {
+        do {
+            return try await fetchAndValidateFile(from: candidate.imageURL, imageID: candidate.id)
+        } catch let primaryError {
+            if Self.isCancellation(primaryError) {
+                throw primaryError
+            }
+            guard let fallbackURL = candidate.fallbackImageURL, fallbackURL != candidate.imageURL else {
+                throw primaryError
+            }
+            logger.info("Primary download failed for \(candidate.id, privacy: .public); trying fallback wallpaper variant")
+            return try await fetchAndValidateFile(from: fallbackURL, imageID: candidate.id)
+        }
+    }
+
+    private func fetchAndValidateFile(from url: URL, imageID: String) async throws -> WallpaperCache.SavedWallpaper {
+        let tempFileURL = try await apiClient.downloadImageFile(from: url)
+        let cacheCopy = cache
+        return try await Task.detached(priority: .userInitiated) {
+            defer { try? FileManager.default.removeItem(at: tempFileURL) }
+            return try cacheCopy.saveValidatedImage(fromFile: tempFileURL, imageID: imageID)
+        }.value
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        if Task.isCancelled || error is CancellationError {
+            return true
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return true
+        }
+        return false
+    }
+
+    private func drawNextCandidate() async throws -> HubbleImage? {
+        if catalogPool.isEmpty {
+            try await refillCatalogPool()
+        }
+
+        // Only reset history after a full pass through all catalog pages finds zero unseen wallpapers.
+        if catalogPool.isEmpty && !recentImageIDs.isEmpty && pagesCheckedWithoutUnseen >= HubbleAPIClient.maxCatalogPages {
+            recentImageIDs.removeAll()
+            if let currentID = currentImage?.id {
+                recentImageIDs.append(currentID)
+            }
+            // Keep the active wallpaper's hash so we never immediately repeat what is already on screen.
+            if let currentContentHash {
+                recentContentHashes = [currentContentHash]
+            } else {
+                recentContentHashes.removeAll()
+            }
+            pagesCheckedWithoutUnseen = 0
+            try await refillCatalogPool()
+        }
+
+        guard !catalogPool.isEmpty else { return nil }
+        return catalogPool.removeFirst()
+    }
+
+    private func refillCatalogPool() async throws {
+        let targetAspect = applier.primaryDisplayAspectRatio()
+        var lastError: Error?
+        let pagesToTry = HubbleAPIClient.maxCatalogPages
+
+        for _ in 0..<pagesToTry {
+            try Task.checkCancellation()
+            let page = nextPageNumber
+            nextPageNumber = (nextPageNumber % HubbleAPIClient.maxCatalogPages) + 1
+            defaults.set(nextPageNumber, forKey: Keys.nextPageNumber)
+
+            do {
+                let fetched = try await apiClient.fetchCatalogPage(
+                    page: page,
+                    targetDisplayAspect: targetAspect
+                )
+                let recentSet = Set(recentImageIDs)
+                let unseen = fetched.filter { !recentSet.contains($0.id) && $0.id != currentImage?.id }
+                if !unseen.isEmpty {
+                    pagesCheckedWithoutUnseen = 0
+                    let priority = unseen.filter { $0.isHighResolutionPriority(forDisplayAspect: targetAspect) }
+                    let standard = unseen.filter { !$0.isHighResolutionPriority(forDisplayAspect: targetAspect) }
+                    let orderedPriority = shuffleBands ? Self.variedTopOrdering(priority) : priority
+                    catalogPool.append(contentsOf: orderedPriority + standard)
+                    return
+                }
+                pagesCheckedWithoutUnseen += 1
+                if pagesCheckedWithoutUnseen >= HubbleAPIClient.maxCatalogPages {
+                    return
+                }
+            } catch {
+                if Self.isCancellation(error) {
+                    throw error
+                }
+                lastError = error
+                logger.warning("Catalog page \(page) failed: \(error.localizedDescription, privacy: .public)")
+                // Avoid hammering 25 pages when offline.
+                if pagesCheckedWithoutUnseen >= 2 {
+                    break
+                }
+                pagesCheckedWithoutUnseen += 1
+            }
+        }
+
+        if let lastError {
+            throw lastError
+        }
+    }
+
+    private static func variedTopOrdering(_ items: [HubbleImage]) -> [HubbleImage] {
+        guard items.count > 1 else { return items }
+        let bandSize = 4
+        var result: [HubbleImage] = []
+        result.reserveCapacity(items.count)
+        var index = 0
+        while index < items.count {
+            let end = min(index + bandSize, items.count)
+            result.append(contentsOf: items[index..<end].shuffled())
+            index = end
+        }
+        return result
+    }
+
+    private func recordShownImage(_ id: String) {
+        recentImageIDs.removeAll { $0 == id }
+        recentImageIDs.append(id)
+        if recentImageIDs.count > 200 {
+            recentImageIDs.removeFirst(recentImageIDs.count - 200)
+        }
+    }
+
+    private func recordContentHash(_ hash: String) {
+        recentContentHashes.removeAll { $0 == hash }
+        recentContentHashes.append(hash)
+        if recentContentHashes.count > 200 {
+            recentContentHashes.removeFirst(recentContentHashes.count - 200)
+        }
+    }
+
+    private func rescheduleTimer(resetInterval: Bool) {
+        guard let interval = settings.frequency.interval, !settings.isPaused else {
+            schedulerTask?.cancel()
+            schedulerTask = nil
+            nextChangeDate = nil
+            return
+        }
+
+        let targetDate: Date
+        if resetInterval {
+            targetDate = now().addingTimeInterval(interval)
+        } else {
+            targetDate = nextChangeDate ?? now().addingTimeInterval(interval)
+        }
+
+        scheduleTimer(for: targetDate)
+    }
+
+    private func scheduleRetryIfNeeded() {
+        guard let interval = settings.frequency.interval, !settings.isPaused else {
+            schedulerTask?.cancel()
+            schedulerTask = nil
+            nextChangeDate = nil
+            persistState()
+            return
+        }
+
+        let retryDelay = min(interval, 5 * 60)
+        scheduleTimer(for: now().addingTimeInterval(retryDelay))
+        persistState()
+    }
+
+    private func scheduleTimer(for targetDate: Date) {
+        schedulerTask?.cancel()
+        nextChangeDate = targetDate
+        let delay = max(1.0, targetDate.timeIntervalSince(now()))
+
+        schedulerTask = Task { [weak self] in
+            let nanoseconds = UInt64(delay * 1_000_000_000)
+            do {
+                try await Task.sleep(nanoseconds: nanoseconds)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.startFetch(isAutomatic: true)
+        }
+    }
+
+    private func persistState() {
+        if let data = try? JSONEncoder().encode(settings) {
+            defaults.set(data, forKey: Keys.settings)
+        }
+        if let currentImage, let data = try? JSONEncoder().encode(currentImage) {
+            defaults.set(data, forKey: Keys.currentImage)
+        } else {
+            defaults.removeObject(forKey: Keys.currentImage)
+        }
+        if let currentLocalFileURL {
+            defaults.set(currentLocalFileURL.path, forKey: Keys.currentFilePath)
+        } else {
+            defaults.removeObject(forKey: Keys.currentFilePath)
+        }
+        if let currentContentHash {
+            defaults.set(currentContentHash, forKey: Keys.currentContentHash)
+        } else {
+            defaults.removeObject(forKey: Keys.currentContentHash)
+        }
+        if let nextChangeDate {
+            defaults.set(nextChangeDate, forKey: Keys.nextChangeDate)
+        } else {
+            defaults.removeObject(forKey: Keys.nextChangeDate)
+        }
+        defaults.set(nextPageNumber, forKey: Keys.nextPageNumber)
+        defaults.set(recentImageIDs, forKey: Keys.recentImageIDs)
+        defaults.set(recentContentHashes, forKey: Keys.recentContentHashes)
+    }
+}

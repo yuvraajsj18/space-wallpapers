@@ -1,0 +1,162 @@
+import SpaceWallpapersCore
+import SwiftUI
+
+struct ContentView: View {
+    let store: WallpaperStore
+
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            headerView
+
+            WallpaperPreviewCard(
+                image: store.currentImage,
+                localFileURL: store.currentLocalFileURL,
+                isLoading: store.isLoading
+            )
+
+            actionRow
+
+            SettingsCard(store: store)
+
+            if let errorMessage = store.errorMessage {
+                errorBanner(message: errorMessage)
+            }
+
+            footerStatus
+        }
+        .padding(18)
+        .frame(width: 416)
+        .background(CeisiumTheme.background)
+        .tint(CeisiumTheme.primary)
+    }
+
+    private var headerView: some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let appIcon = NSApp.applicationIconImage {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 28, height: 28)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Space Wallpapers")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(CeisiumTheme.foreground)
+                Text("Hubble Space Telescope")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(CeisiumTheme.mutedForeground)
+            }
+
+            Spacer()
+        }
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                store.requestNextWallpaper()
+            } label: {
+                HStack(spacing: 7) {
+                    if store.isLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(CeisiumTheme.primaryForeground)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    Text(store.isLoading ? "Fetching…" : "Next Wallpaper")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(CeisiumPrimaryButtonStyle())
+            .disabled(store.isLoading)
+
+            if store.settings.frequency != .manual {
+                Button {
+                    store.togglePaused()
+                } label: {
+                    Label(
+                        store.settings.isPaused ? "Resume" : "Pause",
+                        systemImage: store.settings.isPaused ? "play.fill" : "pause.fill"
+                    )
+                }
+                .buttonStyle(CeisiumSecondaryButtonStyle())
+            }
+        }
+    }
+
+    private func errorBanner(message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(CeisiumTheme.destructive)
+            Text(message)
+                .font(.system(size: 11.5))
+                .foregroundStyle(CeisiumTheme.foreground)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button("Retry") {
+                store.requestNextWallpaper()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(CeisiumTheme.link)
+            .disabled(store.isLoading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                .fill(CeisiumTheme.destructiveSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                .strokeBorder(CeisiumTheme.destructive.opacity(0.28), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var footerStatus: some View {
+        if store.isAutoRotationActive {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                footerText(scheduleStatusText(now: context.date))
+            }
+        } else {
+            footerText(scheduleStatusText(now: Date()))
+        }
+    }
+
+    private func footerText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5))
+            .foregroundStyle(CeisiumTheme.mutedForeground)
+            .monospacedDigit()
+            .padding(.horizontal, 2)
+    }
+
+    private func scheduleStatusText(now: Date) -> String {
+        if store.settings.frequency == .manual {
+            return "Auto-change is off"
+        }
+        if store.settings.isPaused {
+            return "Auto-change is paused"
+        }
+        guard let nextDate = store.nextChangeDate else {
+            return "Scheduled \(store.settings.frequency.displayName.lowercased())"
+        }
+        let remaining = nextDate.timeIntervalSince(now)
+        if remaining <= 45 {
+            return "Changing shortly…"
+        }
+        return "Next change \(Self.relativeFormatter.localizedString(for: nextDate, relativeTo: now))"
+    }
+}
