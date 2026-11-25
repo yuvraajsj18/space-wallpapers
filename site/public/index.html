@@ -308,9 +308,13 @@
         <details class="sheet-note">
           <summary>First-launch note (unsigned builds)</summary>
           <p>
-            <strong>macOS:</strong> Right-click <code>Space Wall.app</code> &rarr; <strong>Open</strong>, or run
-            <code>xattr -cr "/Applications/Space Wall.app"</code>.
+            <strong>macOS:</strong> If macOS blocks opening Space Wall, click <strong>Done</strong>,
+            then go to <strong>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</strong> — or run once in Terminal:
           </p>
+          <div class="cmd-row">
+            <code>xattr -cr "/Applications/Space Wall.app"</code>
+            <button type="button" class="cmd-copy-btn" id="copyQuarantineCmd">Copy</button>
+          </div>
           <p>
             <strong>Windows:</strong> On SmartScreen, choose <strong>More info</strong> &rarr; <strong>Run anyway</strong>.
           </p>

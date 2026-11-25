@@ -438,6 +438,19 @@
   });
   document.getElementById("sheetCloseBtn")?.addEventListener("click", closeDownloadsSheet);
 
+  const copyQuarantineBtn = document.getElementById("copyQuarantineCmd");
+  copyQuarantineBtn?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText('xattr -cr "/Applications/Space Wall.app"');
+      copyQuarantineBtn.textContent = "Copied";
+      setTimeout(() => {
+        copyQuarantineBtn.textContent = "Copy";
+      }, 1600);
+    } catch {
+      // ignore clipboard errors
+    }
+  });
+
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#downloadsSheet") && !e.target.closest("#allPlatformsBtn")) {
       closeDownloadsSheet();
