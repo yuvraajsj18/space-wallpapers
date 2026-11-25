@@ -16,6 +16,9 @@ let package = Package(
             targets: ["SpaceWallpapers"]
         )
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0")
+    ],
     targets: [
         .target(
             name: "SpaceWallpapersCore",
@@ -23,7 +26,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "SpaceWallpapers",
-            dependencies: ["SpaceWallpapersCore"],
+            dependencies: [
+                "SpaceWallpapersCore",
+                .product(name: "Sparkle", package: "Sparkle")
+            ],
             path: "Sources/SpaceWallpapers"
         ),
         .testTarget(

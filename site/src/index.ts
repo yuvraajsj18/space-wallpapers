@@ -133,6 +133,29 @@ export default {
       return handleReleasesManifest(env, version);
     }
 
+    // Tauri v2 auto-updater endpoint (Windows & Linux)
+    if (url.pathname.startsWith("/api/updater/") && request.method === "GET") {
+      const parts = url.pathname
+        .slice("/api/updater/".length)
+        .split("/")
+        .filter(Boolean);
+      if (parts.length === 3) {
+        return handleTauriUpdater(env, parts[0], parts[1], parts[2]);
+      }
+      return new Response("Invalid updater path", { status: 400 });
+    }
+
+    // Sparkle 2 macOS appcast feed
+    if (url.pathname === "/appcast.xml" && (request.method === "GET" || request.method === "HEAD")) {
+      return handleSparkleAppcast(request, env);
+    }
+
+    // Direct streaming updater artifacts (Sparkle .zip & signed Tauri bundles)
+    if (url.pathname.startsWith("/download/updater/")) {
+      const relKey = url.pathname.slice("/download/updater/".length).replace(/^\/+/, "");
+      return handleUpdaterDownload(request, env, relKey);
+    }
+
     // Lazy background Hubble wallpaper feed (cached at edge)
     if (url.pathname === "/api/wallpapers" && request.method === "GET") {
       const page = Math.max(1, Math.min(20, Number(url.searchParams.get("page") || "1") || 1));
@@ -422,4 +445,159 @@ function buildDownloadHeaders(
     headers.set("X-Checksum-SHA256", meta.customMetadata.sha256);
   }
   return headers;
+}
+
+interface TauriPlatformEntry {
+  url: string;
+  signature: string;
+}
+
+interface TauriLatestManifest {
+  version: string;
+  notes?: string;
+  pub_date?: string;
+  platforms?: Record<string, TauriPlatformEntry>;
+}
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, "").split("-")[0].split(".").map((n) => Number(n) || 0);
+  const pb = b.replace(/^v/i, "").split("-")[0].split(".").map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function handleTauriUpdater(
+  env: Env,
+  target: string,
+  arch: string,
+  currentVersion: string
+): Promise<Response> {
+  try {
+    const obj = await env.RELEASES.get("updater/latest.json");
+    if (!obj) {
+      return new Response(null, { status: 204 });
+    }
+    const manifest = (await obj.json()) as TauriLatestManifest;
+    if (!manifest?.version || !manifest.platforms) {
+      return new Response(null, { status: 204 });
+    }
+    if (compareSemver(manifest.version, currentVersion) <= 0) {
+      return new Response(null, { status: 204 });
+    }
+
+    const platformKey = `${target.toLowerCase()}-${arch.toLowerCase()}`;
+    const entry = manifest.platforms[platformKey];
+    if (!entry?.url || !entry?.signature) {
+      return new Response(null, { status: 204 });
+    }
+
+    return new Response(
+      JSON.stringify({
+        version: manifest.version,
+        notes: manifest.notes || "Bug fixes and improvements.",
+        pub_date: manifest.pub_date || new Date().toISOString(),
+        url: entry.url,
+        signature: entry.signature,
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=120",
+          "X-Content-Type-Options": "nosniff",
+        },
+      }
+    );
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "tauri_updater_error",
+        target,
+        arch,
+        currentVersion,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    return new Response(null, { status: 204 });
+  }
+}
+
+async function handleSparkleAppcast(request: Request, env: Env): Promise<Response> {
+  const key = "updater/appcast.xml";
+  if (request.method === "HEAD") {
+    const head = await env.RELEASES.head(key);
+    if (!head) return new Response("Appcast not published yet", { status: 404 });
+    return new Response(null, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Length": String(head.size),
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+  }
+
+  const obj = await env.RELEASES.get(key);
+  if (!obj) {
+    return new Response("Appcast not published yet", { status: 404 });
+  }
+
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Content-Length": String(obj.size),
+      "Cache-Control": "public, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+async function handleUpdaterDownload(
+  request: Request,
+  env: Env,
+  relKey: string
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+  if (!relKey || relKey.includes("..") || !/^[a-zA-Z0-9._/-]+$/.test(relKey)) {
+    return new Response("Invalid updater artifact path", { status: 400 });
+  }
+
+  const key = `updater/${relKey}`;
+  const filename = relKey.split("/").pop() || "update";
+
+  if (request.method === "HEAD") {
+    const head = await env.RELEASES.head(key);
+    if (!head) return new Response("Not found", { status: 404 });
+    return new Response(null, {
+      status: 200,
+      headers: {
+        "Content-Type": head.httpMetadata?.contentType || "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Length": String(head.size),
+        ETag: head.httpEtag,
+        "Cache-Control": "public, max-age=0, must-revalidate",
+      },
+    });
+  }
+
+  const obj = await env.RELEASES.get(key);
+  if (!obj) return new Response("Not found", { status: 404 });
+
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Length": String(obj.size),
+      ETag: obj.httpEtag,
+      "Cache-Control": "public, max-age=0, must-revalidate",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

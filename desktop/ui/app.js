@@ -22,10 +22,15 @@ const els = {
   errorBanner: document.getElementById("errorBanner"),
   errorText: document.getElementById("errorText"),
   retryBtn: document.getElementById("retryBtn"),
+  updateBanner: document.getElementById("updateBanner"),
+  updateTitle: document.getElementById("updateTitle"),
+  updateSub: document.getElementById("updateSub"),
+  installUpdateBtn: document.getElementById("installUpdateBtn"),
   statusText: document.getElementById("statusText"),
 };
 
 let latestState = null;
+let isInstallingUpdate = false;
 
 function formatStatus(state) {
   if (!state) return "";
@@ -152,10 +157,63 @@ listen("state-changed", (event) => {
   if (event.payload) render(event.payload);
 });
 
+async function runUpdateCheck(manual = false) {
+  if (isInstallingUpdate) return;
+  try {
+    const info = await invoke("check_for_update");
+    if (info && info.version) {
+      els.updateTitle.textContent = `Space Wall ${info.version} available`;
+      els.updateSub.textContent = info.notes || "Signed update ready to install";
+      els.installUpdateBtn.disabled = false;
+      els.installUpdateBtn.textContent = "Install & Restart";
+      els.updateBanner.hidden = false;
+    } else if (manual) {
+      els.statusText.textContent = "Space Wall is up to date";
+    }
+  } catch {
+    if (manual) {
+      els.statusText.textContent = "Unable to check for updates right now";
+    }
+  }
+}
+
+els.installUpdateBtn?.addEventListener("click", async () => {
+  if (isInstallingUpdate) return;
+  isInstallingUpdate = true;
+  els.installUpdateBtn.disabled = true;
+  els.installUpdateBtn.textContent = "Downloading…";
+  els.updateSub.textContent = "Verifying signature and installing update…";
+  try {
+    await invoke("install_update");
+  } catch (err) {
+    isInstallingUpdate = false;
+    els.installUpdateBtn.disabled = false;
+    els.installUpdateBtn.textContent = "Retry";
+    els.updateSub.textContent =
+      typeof err === "string" ? err : "Update failed — please try again";
+  }
+});
+
+listen("update-progress", (event) => {
+  const { downloaded, total } = event.payload || {};
+  if (total && total > 0) {
+    const pct = Math.min(100, Math.round((downloaded / total) * 100));
+    els.installUpdateBtn.textContent = `${pct}%`;
+  }
+});
+
+listen("trigger-update-check", () => {
+  runUpdateCheck(true);
+});
+
 setInterval(() => {
   if (latestState) {
     els.statusText.textContent = formatStatus(latestState);
   }
 }, 30_000);
+
+// Quiet background update check 4s after launch and every 6 hours
+setTimeout(() => runUpdateCheck(false), 4_000);
+setInterval(() => runUpdateCheck(false), 6 * 60 * 60 * 1000);
 
 invoke("get_state").then(render);

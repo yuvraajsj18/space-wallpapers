@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MenuBarContentView: View {
     let store: WallpaperStore
+    let updater: UpdateController
     let openMainWindow: () -> Void
 
     var body: some View {
@@ -61,6 +62,13 @@ struct MenuBarContentView: View {
         }
 
         Divider()
+
+        if updater.isSupported {
+            Button("Check for Updates…") {
+                updater.checkForUpdates()
+            }
+            .disabled(!updater.canCheckForUpdates)
+        }
 
         Button("Open Space Wall") {
             openMainWindow()

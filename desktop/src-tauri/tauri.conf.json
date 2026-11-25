@@ -24,6 +24,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["msi", "nsis", "deb", "appimage"],
     "icon": [
       "icons/32x32.png",
@@ -32,5 +33,13 @@
       "icons/icon.ico",
       "icons/icon.png"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhBRTBCMjlGQjAwQTFDRjMKUldUekhBcXduN0xnaWt4c0xFUGpXNDZHcXFkNlhEelNQWWo3ZmxuSFdpcGtsR1owb2o4QXA4cDIK",
+      "endpoints": [
+        "https://spacewall.app/api/updater/{{target}}/{{arch}}/{{current_version}}"
+      ]
+    }
   }
 }

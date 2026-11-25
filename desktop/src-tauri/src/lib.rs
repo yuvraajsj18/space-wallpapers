@@ -7,11 +7,27 @@ pub mod wallpaper;
 
 use crate::models::{AppStateSnapshot, ChangeFrequency, DisplayScope};
 use crate::store::WallpaperStore;
+use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_updater::UpdaterExt;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
 
 struct AppState {
     store: Arc<WallpaperStore>,
@@ -101,6 +117,48 @@ fn open_external_link(url: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(Some(UpdateInfo {
+            version: update.version,
+            notes: update.body,
+        })),
+        Ok(None) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+
+    let progress_app = app.clone();
+    let mut downloaded: u64 = 0;
+    update
+        .download_and_install(
+            move |chunk_len, content_len| {
+                downloaded = downloaded.saturating_add(chunk_len as u64);
+                let _ = progress_app.emit(
+                    "update-progress",
+                    UpdateProgress {
+                        downloaded,
+                        total: content_len,
+                    },
+                );
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+    app.restart();
+}
+
 fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> {
     let next_item = MenuItem::with_id(app, "next", "Next Wallpaper", true, None::<&str>)?;
     let pause_item = MenuItem::with_id(app, "toggle_pause", "Pause / Resume", true, None::<&str>)?;
@@ -122,6 +180,8 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
     let disp_menu = Submenu::with_items(app, "Displays", true, &[&disp_all, &disp_main])?;
 
     let sep = PredefinedMenuItem::separator(app)?;
+    let check_updates_item =
+        MenuItem::with_id(app, "check_updates", "Check for Updates…", true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "Open Space Wall", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Space Wall", true, None::<&str>)?;
 
@@ -133,6 +193,7 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
             &freq_menu,
             &disp_menu,
             &sep,
+            &check_updates_item,
             &open_item,
             &quit_item,
         ],
@@ -146,6 +207,10 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
             let app_handle = app.clone();
             match event.id.as_ref() {
                 "open" => show_main_window(&app_handle),
+                "check_updates" => {
+                    show_main_window(&app_handle);
+                    let _ = app_handle.emit("trigger-update-check", ());
+                }
                 "quit" => app_handle.exit(0),
                 "next" => {
                     tauri::async_runtime::spawn(async move {
@@ -210,6 +275,8 @@ pub fn run() {
     let store = Arc::new(WallpaperStore::new());
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             store: Arc::clone(&store),
         })
@@ -246,7 +313,9 @@ pub fn run() {
             set_display_scope,
             toggle_paused,
             reveal_current_file,
-            open_external_link
+            open_external_link,
+            check_for_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Space Wallpapers desktop app");

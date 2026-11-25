@@ -6,6 +6,8 @@ APP_NAME="SpaceWallpapers"
 DISPLAY_NAME="Space Wall"
 BUNDLE_ID="com.yuvraj.SpaceWallpapers"
 MIN_SYSTEM_VERSION="14.0"
+SPARKLE_FEED_URL="https://spacewall.app/appcast.xml"
+SPARKLE_PUBLIC_ED_KEY="xwTHmgxgYoSI5zYMdpG0tnAnGVXdaJIt5mx0KDCmGd4="
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
@@ -16,6 +18,8 @@ DMG_BG_TIFF="$ROOT_DIR/assets/dmg-background.tiff"
 ARCH="$(uname -m)"
 DMG_NAME="SpaceWall-${VERSION}-macOS-${ARCH}.dmg"
 DMG_PATH="$RELEASES_DIR/$DMG_NAME"
+ZIP_NAME="SpaceWall-${VERSION}-macOS-${ARCH}.zip"
+ZIP_PATH="$RELEASES_DIR/$ZIP_NAME"
 
 if [[ ! -f "$ICON_PNG" ]]; then
   echo "error: missing required icon asset at $ICON_PNG" >&2
@@ -25,7 +29,8 @@ fi
 cd "$ROOT_DIR"
 echo "Building $DISPLAY_NAME ($VERSION) release binary for $ARCH..."
 swift build -c release
-BUILD_BINARY="$(swift build -c release --show-bin-path)/$APP_NAME"
+BUILD_DIR="$(swift build -c release --show-bin-path)"
+BUILD_BINARY="$BUILD_DIR/$APP_NAME"
 
 WORK_DIR="$(mktemp -d)"
 MOUNT_POINT=""
@@ -40,14 +45,29 @@ trap cleanup EXIT
 APP_BUNDLE="$WORK_DIR/$DISPLAY_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
+APP_FRAMEWORKS="$APP_CONTENTS/Frameworks"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_ICNS="$APP_RESOURCES/AppIcon.icns"
 
-mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$RELEASES_DIR"
+mkdir -p "$APP_MACOS" "$APP_FRAMEWORKS" "$APP_RESOURCES" "$RELEASES_DIR"
 cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
+
+# Embed Sparkle.framework cleanly inside Contents/Frameworks and set rpath
+SPARKLE_FW="$BUILD_DIR/Sparkle.framework"
+if [[ ! -d "$SPARKLE_FW" ]]; then
+  SPARKLE_FW="$(find "$ROOT_DIR/.build" -maxdepth 6 -type d -name "Sparkle.framework" -path "*macos*" | head -n 1 || true)"
+fi
+if [[ -z "$SPARKLE_FW" || ! -d "$SPARKLE_FW" ]]; then
+  echo "error: could not locate built Sparkle.framework in .build" >&2
+  exit 1
+fi
+cp -R "$SPARKLE_FW" "$APP_FRAMEWORKS/Sparkle.framework"
+if ! otool -l "$APP_BINARY" | grep -q "@executable_path/../Frameworks"; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_BINARY"
+fi
 
 ICONSET_DIR="$WORK_DIR/AppIcon.iconset"
 mkdir -p "$ICONSET_DIR"
@@ -90,12 +110,46 @@ cat >"$INFO_PLIST" <<PLIST
   <string>NSApplication</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
+  <key>SUFeedURL</key>
+  <string>$SPARKLE_FEED_URL</string>
+  <key>SUPublicEDKey</key>
+  <string>$SPARKLE_PUBLIC_ED_KEY</string>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>21600</integer>
 </dict>
 </plist>
 PLIST
 
 SIGN_ID="${CODESIGN_IDENTITY:--}"
-codesign --force --deep --sign "$SIGN_ID" "$APP_BUNDLE"
+SIGN_ARGS=(--force --sign "$SIGN_ID")
+if [[ "$SIGN_ID" != "-" ]]; then
+  SIGN_ARGS+=(--options runtime --timestamp)
+fi
+
+# Sign Sparkle's nested helpers inside-out before signing Space Wall.app (required for Hardened Runtime & notarization)
+SPARKLE_EMBEDDED="$APP_FRAMEWORKS/Sparkle.framework"
+for nested in \
+  "$SPARKLE_EMBEDDED/Versions/B/XPCServices/Installer.xpc" \
+  "$SPARKLE_EMBEDDED/Versions/B/XPCServices/Downloader.xpc" \
+  "$SPARKLE_EMBEDDED/Versions/B/Autoupdate" \
+  "$SPARKLE_EMBEDDED/Versions/B/Updater.app" \
+  "$SPARKLE_EMBEDDED"; do
+  if [[ -e "$nested" ]]; then
+    codesign "${SIGN_ARGS[@]}" "$nested"
+  fi
+done
+codesign "${SIGN_ARGS[@]}" "$APP_BUNDLE"
+
+# Create Sparkle auto-update archive (.zip) and sign with EdDSA key if sign_update is available
+rm -f "$ZIP_PATH" "$ZIP_PATH.ed25519"
+ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
+SIGN_UPDATE_BIN="${SPARKLE_SIGN_UPDATE:-$HOME/.config/spacewall/sparkle-2.10.1/bin/sign_update}"
+if [[ -x "$SIGN_UPDATE_BIN" ]]; then
+  "$SIGN_UPDATE_BIN" -p "$ZIP_PATH" > "$ZIP_PATH.ed25519"
+  echo "Signed Sparkle update archive: $ZIP_PATH ($(du -h "$ZIP_PATH" | awk '{print $1}'))"
+fi
 
 # Detach any existing mounted "Space Wall" volume so volume name is clean
 if [[ -d "/Volumes/$DISPLAY_NAME" ]]; then
@@ -122,7 +176,7 @@ hdiutil create \
   -fs HFS+ \
   -fsargs "-c c=64,a=16,e=16" \
   -format UDRW \
-  -size 40m \
+  -size 60m \
   "$RW_DMG" >/dev/null
 
 ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")"
@@ -173,6 +227,10 @@ MOUNT_POINT=""
 
 rm -f "$DMG_PATH"
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG_PATH" >/dev/null
+
+if [[ "$SIGN_ID" != "-" ]]; then
+  codesign --force --sign "$SIGN_ID" --timestamp "$DMG_PATH"
+fi
 
 shasum -a 256 "$DMG_PATH" > "$DMG_PATH.sha256"
 echo "Packaged: $DMG_PATH ($(du -h "$DMG_PATH" | awk '{print $1}'))"

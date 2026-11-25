@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = WallpaperStore()
+    let updater = UpdateController()
     private var wakeObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
 
@@ -65,6 +66,12 @@ struct SpaceWallpapersApp: App {
         }
         .windowResizability(.contentSize)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    appDelegate.updater.checkForUpdates()
+                }
+                .disabled(!appDelegate.updater.canCheckForUpdates)
+            }
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Wallpaper") {
                 Button("Next Wallpaper") {
@@ -83,7 +90,10 @@ struct SpaceWallpapersApp: App {
         }
 
         MenuBarExtra("Space Wall", systemImage: "sparkles") {
-            MenuBarContentView(store: appDelegate.store) {
+            MenuBarContentView(
+                store: appDelegate.store,
+                updater: appDelegate.updater
+            ) {
                 focusOrOpenMainWindow()
             }
         }
