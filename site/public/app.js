@@ -163,7 +163,6 @@
         added++;
       }
       if (added > 0) {
-        updatePoolIndicator();
         warmUpcoming(3);
       }
     } catch {
@@ -183,7 +182,6 @@
   const detailsLink = document.getElementById("detailsLink");
   const fullImageLink = document.getElementById("fullImageLink");
   const statusText = document.getElementById("statusText");
-  const poolIndicator = document.getElementById("poolIndicator");
   const nextBtn = document.getElementById("nextBtn");
   const nextSpinner = document.getElementById("nextSpinner");
   const nextIcon = document.getElementById("nextIcon");
@@ -192,12 +190,6 @@
   const pauseBtn = document.getElementById("pauseBtn");
   const pauseBtnLabel = document.getElementById("pauseBtnLabel");
   const frequencySelect = document.getElementById("frequencySelect");
-
-  function updatePoolIndicator() {
-    if (poolIndicator) {
-      poolIndicator.textContent = `${state.index + 1} / ${state.pool.length} loaded`;
-    }
-  }
 
   function applyMetadata(item) {
     if (imageTitle) imageTitle.textContent = item.title;
@@ -210,7 +202,6 @@
     if (creditRow) creditRow.textContent = `Credit: ${item.credit}`;
     if (detailsLink) detailsLink.href = item.detailsUrl;
     if (fullImageLink) fullImageLink.href = item.fullUrl;
-    updatePoolIndicator();
   }
 
   function setLoadingUi(loading) {

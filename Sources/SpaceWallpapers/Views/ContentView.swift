@@ -50,7 +50,7 @@ struct ContentView: View {
                 Text("Space Wall")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(CeisiumTheme.foreground)
-                Text("Hubble Space Telescope")
+                Text("Wallpapers shipped from Hubble Telescope")
                     .font(.system(size: 11.5))
                     .foregroundStyle(CeisiumTheme.mutedForeground)
             }
