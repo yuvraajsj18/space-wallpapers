@@ -530,6 +530,7 @@
         const sizeEl = document.querySelector(`[data-size-for="${rel.id}"]`);
         const linkEl = document.querySelector(`[data-release-id="${rel.id}"]`);
         if (rel.available) {
+          if (linkEl && rel.url) linkEl.href = rel.url;
           if (sizeEl) sizeEl.textContent = formatBytes(rel.sizeBytes);
           linkEl?.classList.remove("is-pending");
         } else {

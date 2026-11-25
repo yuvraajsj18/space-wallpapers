@@ -300,6 +300,7 @@ async function handleReleasesManifest(env: Env, version: string): Promise<Respon
       const key = spec.objectKey(version);
       try {
         const head = await env.RELEASES.head(key);
+        const tag = head?.httpEtag?.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10);
         return {
           id: spec.id,
           platform: spec.platform,
@@ -307,7 +308,7 @@ async function handleReleasesManifest(env: Env, version: string): Promise<Respon
           format: spec.format,
           arch: spec.arch,
           filename: spec.filename(version),
-          url: `/download/${spec.id}`,
+          url: tag ? `/download/${spec.id}?v=${tag}` : `/download/${spec.id}`,
           available: head !== null,
           sizeBytes: head?.size ?? null,
           sha256: checksums[spec.id] ?? head?.customMetadata?.sha256 ?? null,
@@ -415,7 +416,7 @@ function buildDownloadHeaders(
   headers.set("Content-Disposition", `attachment; filename="${filename}"`);
   headers.set("Content-Length", String(meta.size));
   headers.set("ETag", meta.httpEtag);
-  headers.set("Cache-Control", "public, max-age=3600");
+  headers.set("Cache-Control", "public, max-age=0, must-revalidate");
   headers.set("X-Content-Type-Options", "nosniff");
   if (meta.customMetadata?.sha256) {
     headers.set("X-Checksum-SHA256", meta.customMetadata.sha256);
