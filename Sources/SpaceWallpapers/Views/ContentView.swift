@@ -47,7 +47,7 @@ struct ContentView: View {
             }
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("Space Wallpapers")
+                Text("Space Wall")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(CeisiumTheme.foreground)
                 Text("Hubble Space Telescope")

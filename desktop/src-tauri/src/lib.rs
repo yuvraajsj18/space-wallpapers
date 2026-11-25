@@ -123,8 +123,8 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
     let disp_menu = Submenu::with_items(app, "Displays", true, &[&disp_all, &disp_main])?;
 
     let sep = PredefinedMenuItem::separator(app)?;
-    let open_item = MenuItem::with_id(app, "open", "Open Space Wallpapers", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit Space Wallpapers", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open", "Open Space Wall", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit Space Wall", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
@@ -141,7 +141,7 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("Space Wallpapers")
+        .tooltip("Space Wall")
         .on_menu_event(move |app, event| {
             let store = Arc::clone(&store);
             let app_handle = app.clone();

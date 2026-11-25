@@ -60,7 +60,7 @@ struct SpaceWallpapersApp: App {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
-        WindowGroup("Space Wallpapers", id: "main") {
+        WindowGroup("Space Wall", id: "main") {
             ContentView(store: appDelegate.store)
         }
         .windowResizability(.contentSize)
@@ -82,7 +82,7 @@ struct SpaceWallpapersApp: App {
             }
         }
 
-        MenuBarExtra("Space Wallpapers", systemImage: "sparkles") {
+        MenuBarExtra("Space Wall", systemImage: "sparkles") {
             MenuBarContentView(store: appDelegate.store) {
                 focusOrOpenMainWindow()
             }
@@ -92,7 +92,7 @@ struct SpaceWallpapersApp: App {
 
     private func focusOrOpenMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        if let existing = NSApp.windows.first(where: { $0.title == "Space Wallpapers" && $0.canBecomeKey }) {
+        if let existing = NSApp.windows.first(where: { $0.title == "Space Wall" && $0.canBecomeKey }) {
             if existing.isMiniaturized {
                 existing.deminiaturize(nil)
             }

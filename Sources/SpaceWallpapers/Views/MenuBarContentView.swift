@@ -11,7 +11,7 @@ struct MenuBarContentView: View {
             Text(Self.shortMenuTitle(title))
                 .disabled(true)
         } else {
-            Text("Space Wallpapers")
+            Text("Space Wall")
                 .disabled(true)
         }
 
@@ -62,11 +62,11 @@ struct MenuBarContentView: View {
 
         Divider()
 
-        Button("Open Space Wallpapers") {
+        Button("Open Space Wall") {
             openMainWindow()
         }
 
-        Button("Quit Space Wallpapers") {
+        Button("Quit Space Wall") {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q")

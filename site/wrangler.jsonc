@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "spacewall-app",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "vars": {
+    "APP_VERSION": "1.0.0",
+    "CANONICAL_ORIGIN": "https://spacewall.app"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "r2_buckets": [
+    {
+      "binding": "RELEASES",
+      "bucket_name": "spacewall-releases"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "spacewall.app",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.spacewall.app",
+      "custom_domain": true
+    },
+    {
+      "pattern": "space.yuvraj.tech",
+      "custom_domain": true
+    }
+  ]
+}

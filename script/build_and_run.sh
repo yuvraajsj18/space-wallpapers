@@ -60,9 +60,9 @@ cat >"$INFO_PLIST" <<PLIST
   <key>CFBundleIdentifier</key>
   <string>$BUNDLE_ID</string>
   <key>CFBundleName</key>
-  <string>Space Wallpapers</string>
+  <string>Space Wall</string>
   <key>CFBundleDisplayName</key>
-  <string>Space Wallpapers</string>
+  <string>Space Wall</string>
   <key>CFBundleShortVersionString</key>
   <string>1.0</string>
   <key>CFBundleVersion</key>

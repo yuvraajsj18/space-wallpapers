@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Space Wallpapers",
+  "productName": "Space Wall",
   "version": "1.0.0",
   "identifier": "com.yuvraj.space-wallpapers",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Space Wallpapers",
+        "title": "Space Wall",
         "width": 416,
         "height": 620,
         "resizable": false,
