@@ -140,7 +140,7 @@ const EXCLUDED_KEYWORDS = [
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const version = env.APP_VERSION || "1.0.0";
+    const version = env.APP_VERSION || "1.1.0";
     const canonicalOrigin = env.CANONICAL_ORIGIN || "https://spacewall.app";
 
     // Permanent 301 redirect from space.yuvraj.tech and www.spacewall.app -> https://spacewall.app
@@ -617,7 +617,7 @@ async function handleSparkleAppcast(
   const ua = request.headers.get("user-agent") || "";
   const versionMatch = /Space\s*Wall\/([^\s/]+)/i.exec(ua);
   const currentVersion = versionMatch?.[1] ?? null;
-  const latestVersion = env.APP_VERSION || "1.0.0";
+  const latestVersion = env.APP_VERSION || "1.1.0";
   const updateAvailable = currentVersion ? compareSemver(latestVersion, currentVersion) > 0 : null;
 
   capturePostHog(env, ctx, "updater_checked", computeAnonymousDistinctId(request), {
