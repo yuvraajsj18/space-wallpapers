@@ -11,10 +11,14 @@ public final class WallpaperStore {
     public private(set) var isLoading: Bool = false
     public private(set) var errorMessage: String?
     public private(set) var nextChangeDate: Date?
+    /// Saved wallpapers, newest first.
+    public private(set) var favorites: [FavoriteWallpaper] = []
 
     private let apiClient: any HubbleImageFetching
     private let cache: WallpaperCache
     private let applier: any WallpaperApplying
+    private let favoritesLibrary: FavoritesLibrary
+    private let downloadsDirectory: URL
     private let defaults: UserDefaults
     private let now: @Sendable () -> Date
     private let shuffleBands: Bool
@@ -47,6 +51,8 @@ public final class WallpaperStore {
         apiClient: any HubbleImageFetching = HubbleAPIClient(),
         cache: WallpaperCache = WallpaperCache(),
         applier: any WallpaperApplying = NSWorkspaceWallpaperApplier(),
+        favoritesLibrary: FavoritesLibrary = FavoritesLibrary(),
+        downloadsDirectory: URL = WallpaperStore.defaultDownloadsDirectory(),
         defaults: UserDefaults = .standard,
         now: @escaping @Sendable () -> Date = { Date() },
         shuffleBands: Bool = true
@@ -54,6 +60,8 @@ public final class WallpaperStore {
         self.apiClient = apiClient
         self.cache = cache
         self.applier = applier
+        self.favoritesLibrary = favoritesLibrary
+        self.downloadsDirectory = downloadsDirectory
         self.defaults = defaults
         self.now = now
         self.shuffleBands = shuffleBands
@@ -98,6 +106,13 @@ public final class WallpaperStore {
         if let hashes = defaults.stringArray(forKey: Keys.recentContentHashes) {
             self.recentContentHashes = hashes
         }
+
+        self.favorites = favoritesLibrary.load()
+    }
+
+    public nonisolated static func defaultDownloadsDirectory() -> URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
     }
 
     public func start() {
@@ -211,6 +226,139 @@ public final class WallpaperStore {
             return
         }
         try? applier.applyWallpaper(at: fileURL, scope: settings.displayScope)
+    }
+
+    // MARK: - Favorites
+
+    public var isCurrentFavorite: Bool {
+        guard let id = currentImage?.id else { return false }
+        return favorites.contains { $0.id == id }
+    }
+
+    public func favoriteFileURL(_ favorite: FavoriteWallpaper) -> URL {
+        favoritesLibrary.fileURL(for: favorite)
+    }
+
+    /// Saves the current wallpaper to Favorites, or removes it if it is already saved.
+    public func toggleCurrentFavorite() {
+        guard let image = currentImage else { return }
+        if let existing = favorites.first(where: { $0.id == image.id }) {
+            removeFavorite(existing)
+            return
+        }
+        guard let fileURL = currentLocalFileURL else {
+            errorMessage = FavoritesError.noCurrentWallpaper.localizedDescription
+            return
+        }
+        do {
+            let favorite = try favoritesLibrary.addFile(
+                at: fileURL,
+                image: image,
+                contentHash: currentContentHash,
+                savedAt: now()
+            )
+            favorites.removeAll { $0.id == favorite.id }
+            favorites.insert(favorite, at: 0)
+            try favoritesLibrary.save(favorites)
+            errorMessage = nil
+            logger.info("Saved \(image.id, privacy: .public) to favorites")
+        } catch {
+            errorMessage = error.localizedDescription
+            logger.error("Failed to save favorite: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    public func removeFavorite(_ favorite: FavoriteWallpaper) {
+        favorites.removeAll { $0.id == favorite.id }
+        favoritesLibrary.removeFile(for: favorite)
+        do {
+            try favoritesLibrary.save(favorites)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        logger.info("Removed \(favorite.id, privacy: .public) from favorites")
+    }
+
+    /// Sets a saved wallpaper on the desktop. It stays until the next scheduled change.
+    public func applyFavorite(_ favorite: FavoriteWallpaper) {
+        let sourceURL = favoritesLibrary.fileURL(for: favorite)
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
+            errorMessage = FavoritesError.fileMissing.localizedDescription
+            return
+        }
+
+        // A favorite chosen by hand wins over any download already in flight.
+        if activeFetchTask != nil {
+            activeFetchTask?.cancel()
+            activeFetchTask = nil
+            activeFetchID = nil
+            activeFetchIsAutomatic = false
+            isLoading = false
+        }
+
+        do {
+            let cachedURL = try cache.importValidatedFile(from: sourceURL, imageID: favorite.id)
+            do {
+                try applier.applyWallpaper(at: cachedURL, scope: settings.displayScope)
+            } catch {
+                try? FileManager.default.removeItem(at: cachedURL)
+                throw error
+            }
+
+            currentImage = favorite.image
+            currentLocalFileURL = cachedURL
+            currentContentHash = favorite.contentHash
+            recordShownImage(favorite.id)
+            if let hash = favorite.contentHash {
+                recordContentHash(hash)
+            }
+            errorMessage = nil
+
+            var protected = applier.currentDesktopImageURLs()
+            protected.insert(cachedURL.standardizedFileURL)
+            let cacheCopy = cache
+            Task.detached(priority: .utility) {
+                cacheCopy.pruneOldWallpapers(keeping: protected)
+            }
+
+            rescheduleTimer(resetInterval: true)
+            persistState()
+            logger.info("Applied favorite \(favorite.id, privacy: .public)")
+        } catch {
+            errorMessage = error.localizedDescription
+            logger.error("Failed to apply favorite: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: - Download
+
+    /// Copies the current wallpaper at full resolution into the Downloads folder.
+    @discardableResult
+    public func downloadCurrentWallpaper() -> URL? {
+        guard let image = currentImage, let fileURL = currentLocalFileURL else {
+            errorMessage = FavoritesError.noCurrentWallpaper.localizedDescription
+            return nil
+        }
+        return export(fileURL: fileURL, image: image)
+    }
+
+    /// Copies a saved wallpaper at full resolution into the Downloads folder.
+    @discardableResult
+    public func downloadFavorite(_ favorite: FavoriteWallpaper) -> URL? {
+        export(fileURL: favoritesLibrary.fileURL(for: favorite), image: favorite.image)
+    }
+
+    private func export(fileURL: URL, image: HubbleImage) -> URL? {
+        do {
+            let saved = try FavoritesLibrary.exportCopy(of: fileURL, image: image, to: downloadsDirectory)
+            errorMessage = nil
+            logger.info("Downloaded \(image.id, privacy: .public) to \(saved.lastPathComponent, privacy: .public)")
+            return saved
+        } catch {
+            errorMessage = error.localizedDescription
+            logger.error("Download failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     private func startFetch(isAutomatic: Bool) {

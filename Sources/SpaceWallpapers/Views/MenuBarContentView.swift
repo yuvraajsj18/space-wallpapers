@@ -6,6 +6,7 @@ struct MenuBarContentView: View {
     let store: WallpaperStore
     let updater: UpdateController
     let openMainWindow: () -> Void
+    let openFavorites: () -> Void
 
     var body: some View {
         if let title = store.currentImage?.title {
@@ -32,6 +33,42 @@ struct MenuBarContentView: View {
                 store.togglePaused()
             }
         }
+
+        if store.currentLocalFileURL != nil {
+            Button(store.isCurrentFavorite ? "Remove from Favorites" : "Save to Favorites") {
+                store.toggleCurrentFavorite()
+            }
+
+            Button("Download Wallpaper") {
+                if let url = store.downloadCurrentWallpaper() {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            }
+        }
+
+        Menu("Favorites") {
+            if store.favorites.isEmpty {
+                Text("No favorites yet")
+            } else {
+                ForEach(store.favorites.prefix(15)) { favorite in
+                    Button {
+                        store.applyFavorite(favorite)
+                    } label: {
+                        if store.currentImage?.id == favorite.id {
+                            Label(Self.shortMenuTitle(favorite.image.title), systemImage: "checkmark")
+                        } else {
+                            Text(Self.shortMenuTitle(favorite.image.title))
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Show All Favorites…") {
+                openFavorites()
+            }
+        }
+
+        Divider()
 
         Menu("Change Frequency") {
             ForEach(ChangeFrequency.allCases) { option in

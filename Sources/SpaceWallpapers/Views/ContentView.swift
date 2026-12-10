@@ -4,6 +4,9 @@ import SwiftUI
 struct ContentView: View {
     let store: WallpaperStore
 
+    @Environment(\.openWindow) private var openWindow
+    @State private var downloadNotice: DownloadNotice?
+
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
@@ -17,7 +20,14 @@ struct ContentView: View {
             WallpaperPreviewCard(
                 image: store.currentImage,
                 localFileURL: store.currentLocalFileURL,
-                isLoading: store.isLoading
+                isLoading: store.isLoading,
+                isFavorite: store.isCurrentFavorite,
+                onToggleFavorite: { store.toggleCurrentFavorite() },
+                onDownload: {
+                    if let url = store.downloadCurrentWallpaper() {
+                        downloadNotice = DownloadNotice(url: url)
+                    }
+                }
             )
 
             actionRow
@@ -34,6 +44,14 @@ struct ContentView: View {
         .frame(width: 416)
         .background(CeisiumTheme.background)
         .tint(CeisiumTheme.primary)
+        .overlay(alignment: .bottom) {
+            if let downloadNotice {
+                DownloadToast(notice: downloadNotice) { self.downloadNotice = nil }
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: downloadNotice)
     }
 
     private var headerView: some View {
@@ -79,6 +97,23 @@ struct ContentView: View {
             }
             .buttonStyle(CeisiumPrimaryButtonStyle())
             .disabled(store.isLoading)
+
+            Button {
+                openWindow(id: "favorites")
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "heart")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("Favorites")
+                    if !store.favorites.isEmpty {
+                        Text("\(store.favorites.count)")
+                            .monospacedDigit()
+                            .foregroundStyle(CeisiumTheme.mutedForeground)
+                    }
+                }
+            }
+            .buttonStyle(CeisiumSecondaryButtonStyle())
+            .help("Open your saved wallpapers (⇧⌘F)")
 
             if store.settings.frequency != .manual {
                 Button {

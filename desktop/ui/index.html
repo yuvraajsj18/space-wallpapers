@@ -42,6 +42,13 @@
             <button type="button" class="text-link text-link--muted" id="revealFileBtn">
               Reveal File
             </button>
+            <span class="meta-spacer"></span>
+            <button type="button" class="icon-btn" id="downloadBtn" title="Download full resolution to your Downloads folder" aria-label="Download full resolution">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="favoriteBtn" title="Save to Favorites" aria-label="Save to Favorites" aria-pressed="false">
+              <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+            </button>
           </div>
         </div>
       </section>
@@ -50,6 +57,11 @@
         <button type="button" class="btn btn-primary" id="nextBtn">
           <span class="spinner spinner--small spinner--light" id="nextSpinner" hidden></span>
           <span id="nextBtnLabel">Next Wallpaper</span>
+        </button>
+        <button type="button" class="btn btn-secondary" id="openFavoritesBtn" title="Open your saved wallpapers">
+          <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span>Favorites</span>
+          <span class="chip-count" id="favoritesCount" hidden></span>
         </button>
         <button type="button" class="btn btn-secondary" id="pauseBtn" hidden>
           Pause
@@ -116,6 +128,32 @@
         <span id="statusText">Scheduled every hour</span>
       </footer>
     </main>
+
+    <section class="gallery" id="gallery" hidden aria-labelledby="galleryTitle">
+      <header class="gallery-header">
+        <button type="button" class="icon-btn" id="closeGalleryBtn" title="Back" aria-label="Back">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+        </button>
+        <div class="gallery-heading">
+          <h2 id="galleryTitle">Favorites</h2>
+          <p id="gallerySubtitle">Wallpapers you save show up here</p>
+        </div>
+      </header>
+      <div class="gallery-scroll">
+        <div class="gallery-grid" id="galleryGrid"></div>
+        <div class="gallery-empty" id="galleryEmpty" hidden>
+          <svg viewBox="0 0 16 16" width="28" height="28" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <strong>No favorites yet</strong>
+          <p>Click the heart under any wallpaper to keep it here. You can set it again whenever you like.</p>
+        </div>
+      </div>
+      <p class="gallery-error" id="galleryError" hidden></p>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span id="toastText">Saved to Downloads</span>
+      <button type="button" class="toast-action" id="toastAction">Show</button>
+    </div>
 
     <script src="app.js"></script>
   </body>

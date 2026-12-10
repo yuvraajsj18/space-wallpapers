@@ -117,6 +117,8 @@ pub struct AppStateSnapshot {
     pub is_loading: bool,
     pub error_message: Option<String>,
     pub next_change_epoch_secs: Option<u64>,
+    pub favorite_ids: Vec<String>,
+    pub is_current_favorite: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

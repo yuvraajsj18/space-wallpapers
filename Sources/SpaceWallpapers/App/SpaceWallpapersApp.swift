@@ -86,16 +86,41 @@ struct SpaceWallpapersApp: App {
                     }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                 }
+
+                Divider()
+
+                Button(appDelegate.store.isCurrentFavorite ? "Remove from Favorites" : "Save to Favorites") {
+                    appDelegate.store.toggleCurrentFavorite()
+                }
+                .keyboardShortcut("d", modifiers: .command)
+                .disabled(appDelegate.store.currentLocalFileURL == nil)
+
+                Button("Download Wallpaper") {
+                    if let url = appDelegate.store.downloadCurrentWallpaper() {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    }
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(appDelegate.store.currentLocalFileURL == nil)
             }
         }
+
+        Window("Favorites", id: "favorites") {
+            FavoritesGalleryView(store: appDelegate.store)
+        }
+        .defaultSize(width: 760, height: 560)
+        .keyboardShortcut("f", modifiers: [.command, .shift])
 
         MenuBarExtra("Space Wall", systemImage: "sparkles") {
             MenuBarContentView(
                 store: appDelegate.store,
-                updater: appDelegate.updater
-            ) {
-                focusOrOpenMainWindow()
-            }
+                updater: appDelegate.updater,
+                openMainWindow: { focusOrOpenMainWindow() },
+                openFavorites: {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "favorites")
+                }
+            )
         }
         .menuBarExtraStyle(.menu)
     }

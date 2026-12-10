@@ -482,6 +482,106 @@ struct WallpaperStoreTests {
         #expect(store3.nextChangeDate == fixedNow.addingTimeInterval(60 * 60))
     }
 
+    @Test("Saves the current wallpaper to Favorites, re-applies it later from a cache copy, downloads it, and survives relaunch")
+    func favoritesSaveApplyDownloadAndRemove() async throws {
+        let suiteName = "SpaceWallpapersFavoritesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SpaceWallpapersFavorites-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheDir = root.appendingPathComponent("cache", isDirectory: true)
+        let favoritesDir = root.appendingPathComponent("favorites", isDirectory: true)
+        let downloadsDir = root.appendingPathComponent("downloads", isDirectory: true)
+
+        let detailsURL = URL(string: "https://esahubble.org/images/FAV/")!
+        let firstURL = URL(string: "https://cdn.esahubble.org/archives/images/large/FAV1.jpg")!
+        let secondURL = URL(string: "https://cdn.esahubble.org/archives/images/large/FAV2.jpg")!
+        let first = HubbleImage(id: "FAV1", title: "Pillars of Creation: Eagle/Nebula", credit: "ESA/Hubble & NASA", dateCaptured: "2014", imageURL: firstURL, detailsURL: detailsURL, width: 1920, height: 1080)
+        let second = HubbleImage(id: "FAV2", title: "Veil Nebula", credit: "ESA/Hubble & NASA", dateCaptured: "2015", imageURL: secondURL, detailsURL: detailsURL, width: 1920, height: 1080)
+
+        let fetcher = MockHubbleFetcher(
+            pages: [first, second],
+            dataByURL: [
+                firstURL: .success(try makeTestPNG(width: 1920, height: 1080, shade: 0.2)),
+                secondURL: .success(try makeTestPNG(width: 1920, height: 1080, shade: 0.8))
+            ]
+        )
+        let applier = MockWallpaperApplier()
+        let fixedNow = Date(timeIntervalSince1970: 1_750_000_000)
+        let library = FavoritesLibrary(directoryURL: favoritesDir)
+        let store = WallpaperStore(
+            apiClient: fetcher,
+            cache: WallpaperCache(directoryURL: cacheDir),
+            applier: applier,
+            favoritesLibrary: library,
+            downloadsDirectory: downloadsDir,
+            defaults: defaults,
+            now: { fixedNow },
+            shuffleBands: false
+        )
+        defer { store.stop() }
+
+        await store.applyNextWallpaper()
+        #expect(store.currentImage?.id == "FAV1")
+        #expect(store.isCurrentFavorite == false)
+
+        store.toggleCurrentFavorite()
+        #expect(store.isCurrentFavorite)
+        let favorite = try #require(store.favorites.first)
+        #expect(favorite.id == "FAV1")
+        #expect(favorite.savedAt == fixedNow)
+        let favoriteFile = store.favoriteFileURL(favorite)
+        #expect(FileManager.default.fileExists(atPath: favoriteFile.path))
+        #expect(favoriteFile.deletingLastPathComponent().standardizedFileURL == favoritesDir.standardizedFileURL)
+
+        // Download the current wallpaper twice: readable name, never overwritten.
+        let download1 = try #require(store.downloadCurrentWallpaper())
+        let download2 = try #require(store.downloadCurrentWallpaper())
+        #expect(download1.lastPathComponent == "Pillars of Creation Eagle Nebula (FAV1).png")
+        #expect(download1.deletingLastPathComponent().standardizedFileURL == downloadsDir.standardizedFileURL)
+        #expect(download2.lastPathComponent.hasSuffix(" 2.png"))
+        #expect(FileManager.default.contentsEqual(atPath: download1.path, andPath: favoriteFile.path))
+
+        // Move on, then bring the favorite back.
+        await store.applyNextWallpaper()
+        #expect(store.currentImage?.id == "FAV2")
+        #expect(store.isCurrentFavorite == false)
+
+        store.updateFrequency(.hourly)
+        store.applyFavorite(favorite)
+        #expect(store.currentImage?.id == "FAV1")
+        #expect(store.isCurrentFavorite)
+        #expect(store.errorMessage == nil)
+        let appliedURL = try #require(applier.appliedCalls.last?.0)
+        // The desktop points at a cache copy, so removing the favorite cannot break the wallpaper.
+        #expect(appliedURL.deletingLastPathComponent().standardizedFileURL == cacheDir.standardizedFileURL)
+        #expect(FileManager.default.contentsEqual(atPath: appliedURL.path, andPath: favoriteFile.path))
+        #expect(store.nextChangeDate == fixedNow.addingTimeInterval(60 * 60))
+
+        // Favorites persist across relaunch.
+        let relaunched = WallpaperStore(
+            apiClient: fetcher,
+            cache: WallpaperCache(directoryURL: cacheDir),
+            applier: MockWallpaperApplier(),
+            favoritesLibrary: library,
+            downloadsDirectory: downloadsDir,
+            defaults: defaults,
+            now: { fixedNow },
+            shuffleBands: false
+        )
+        #expect(relaunched.favorites.map(\.id) == ["FAV1"])
+        #expect(relaunched.isCurrentFavorite)
+
+        // Toggling again removes the entry and its file, but the applied cache copy stays.
+        store.toggleCurrentFavorite()
+        #expect(store.favorites.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: favoriteFile.path))
+        #expect(FileManager.default.fileExists(atPath: appliedURL.path))
+        #expect(library.load().isEmpty)
+    }
+
     private func makeTestPNG(width: Int, height: Int, shade: CGFloat) throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(

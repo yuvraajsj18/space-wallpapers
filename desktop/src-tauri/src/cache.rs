@@ -1,4 +1,4 @@
-use base64_mini::encode_base64;
+pub use base64_mini::encode_base64;
 use image::ImageReader;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -112,6 +112,24 @@ impl WallpaperCache {
             content_hash,
             preview_data_url,
         })
+    }
+
+    /// Copies an already-validated file (such as a favorite) into the cache under a fresh unique name,
+    /// so the applied wallpaper never points at a file the user can delete from Favorites.
+    pub fn import_validated_file(&self, source_path: &Path, image_id: &str) -> Result<PathBuf, CacheError> {
+        fs::create_dir_all(&self.directory)?;
+        let ext = source_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .filter(|e| !e.is_empty())
+            .unwrap_or("jpg")
+            .to_ascii_lowercase();
+        let suffix = &Uuid::new_v4().simple().to_string()[..8];
+        let destination = self
+            .directory
+            .join(format!("{}-{suffix}.{ext}", sanitize_id(image_id)));
+        fs::copy(source_path, &destination)?;
+        Ok(destination)
     }
 
     pub fn prune_old(&self, protected: &HashSet<PathBuf>, max_retained: usize) {

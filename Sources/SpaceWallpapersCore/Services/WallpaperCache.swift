@@ -92,6 +92,21 @@ public struct WallpaperCache: Sendable {
         return SavedWallpaper(fileURL: destination, width: width, height: height, contentHash: hash)
     }
 
+    /// Copies an already-validated file (such as a favorite) into the cache under a fresh unique name,
+    /// so the applied wallpaper never points at a file the user can delete from Favorites.
+    public func importValidatedFile(from sourceURL: URL, imageID: String) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let ext = sourceURL.pathExtension.isEmpty ? "jpg" : sourceURL.pathExtension.lowercased()
+        let uniqueSuffix = String(UUID().uuidString.prefix(8)).lowercased()
+        let destination = directoryURL.appendingPathComponent(
+            "\(Self.sanitizedFilenameComponent(imageID))-\(uniqueSuffix).\(ext)",
+            isDirectory: false
+        )
+        try fm.copyItem(at: sourceURL, to: destination)
+        return destination
+    }
+
     public func pruneOldWallpapers(keeping protectedURLs: Set<URL>, maxRetained: Int = 8) {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(

@@ -6,6 +6,9 @@ struct WallpaperPreviewCard: View {
     let image: HubbleImage?
     let localFileURL: URL?
     let isLoading: Bool
+    var isFavorite: Bool = false
+    var onToggleFavorite: (() -> Void)?
+    var onDownload: (() -> Void)?
 
     @State private var loadedPreview: NSImage?
 
@@ -121,6 +124,26 @@ struct WallpaperPreviewCard: View {
                         }
 
                         Spacer()
+
+                        if localFileURL != nil {
+                            if let onDownload {
+                                CardIconButton(
+                                    systemImage: "arrow.down.to.line",
+                                    tint: CeisiumTheme.mutedForeground,
+                                    help: "Download full resolution to your Downloads folder",
+                                    action: onDownload
+                                )
+                            }
+                            if let onToggleFavorite {
+                                CardIconButton(
+                                    systemImage: isFavorite ? "heart.fill" : "heart",
+                                    tint: isFavorite ? CeisiumTheme.destructive : CeisiumTheme.mutedForeground,
+                                    help: isFavorite ? "Remove from Favorites" : "Save to Favorites",
+                                    action: onToggleFavorite
+                                )
+                                .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Save to Favorites")
+                            }
+                        }
                     }
                     .padding(.top, 2)
                 } else {
@@ -166,5 +189,33 @@ struct WallpaperPreviewCard: View {
         if !Task.isCancelled {
             loadedPreview = image
         }
+    }
+}
+
+struct CardIconButton: View {
+    let systemImage: String
+    let tint: Color
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(tint)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 28, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovering ? CeisiumTheme.secondary : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+        .onHover { isHovering = $0 }
     }
 }

@@ -1,4 +1,5 @@
 use crate::cache::WallpaperCache;
+use crate::favorites::{self, FavoriteView, FavoriteWallpaper, FavoritesLibrary};
 use crate::hubble::{HubbleClient, HubbleError, MAX_CATALOG_PAGES};
 use crate::models::{
     AppSettings, AppStateSnapshot, ChangeFrequency, DisplayScope, HubbleImage, PersistedState,
@@ -32,12 +33,17 @@ pub struct StoreInner {
     pub catalog_pool: Vec<HubbleImage>,
     pub recent_image_ids: Vec<String>,
     pub recent_content_hashes: Vec<String>,
+    /// Saved wallpapers, newest first.
+    pub favorites: Vec<FavoriteWallpaper>,
+    pub last_download_path: Option<PathBuf>,
 }
 
 pub struct WallpaperStore {
     inner: Mutex<StoreInner>,
     state_file: PathBuf,
     cache: WallpaperCache,
+    favorites: FavoritesLibrary,
+    downloads_dir: PathBuf,
     client: HubbleClient,
     applier: Arc<dyn WallpaperApplier>,
 }
@@ -49,12 +55,41 @@ impl WallpaperStore {
             .join("SpaceWallpapers")
             .join("state.json");
         let cache = WallpaperCache::new(WallpaperCache::default_directory());
-        Self::with_dependencies(state_file, cache, HubbleClient::new(), Arc::new(NativeWallpaperApplier))
+        Self::with_options(
+            state_file,
+            cache,
+            FavoritesLibrary::new(FavoritesLibrary::default_directory()),
+            favorites::default_downloads_directory(),
+            HubbleClient::new(),
+            Arc::new(NativeWallpaperApplier),
+        )
     }
 
     pub fn with_dependencies(
         state_file: PathBuf,
         cache: WallpaperCache,
+        client: HubbleClient,
+        applier: Arc<dyn WallpaperApplier>,
+    ) -> Self {
+        let base = state_file
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(std::env::temp_dir);
+        Self::with_options(
+            state_file,
+            cache,
+            FavoritesLibrary::new(base.join("Favorites")),
+            base.join("Downloads"),
+            client,
+            applier,
+        )
+    }
+
+    pub fn with_options(
+        state_file: PathBuf,
+        cache: WallpaperCache,
+        favorites: FavoritesLibrary,
+        downloads_dir: PathBuf,
         client: HubbleClient,
         applier: Arc<dyn WallpaperApplier>,
     ) -> Self {
@@ -97,12 +132,16 @@ impl WallpaperStore {
             catalog_pool: Vec::new(),
             recent_image_ids: persisted.recent_image_ids,
             recent_content_hashes: persisted.recent_content_hashes,
+            favorites: favorites.load(),
+            last_download_path: None,
         };
 
         Self {
             inner: Mutex::new(inner),
             state_file,
             cache,
+            favorites,
+            downloads_dir,
             client,
             applier,
         }
@@ -251,6 +290,194 @@ impl WallpaperStore {
         }
 
         Self::snapshot_from(&guard)
+    }
+
+    // MARK: Favorites
+
+    /// Saves the current wallpaper to Favorites, or removes it if it is already saved.
+    pub async fn toggle_current_favorite(&self) -> AppStateSnapshot {
+        let (image, path, hash) = {
+            let mut guard = self.inner.lock().await;
+            let Some(image) = guard.current_image.clone() else {
+                return Self::snapshot_from(&guard);
+            };
+            if guard.favorites.iter().any(|f| f.image.id == image.id) {
+                drop(guard);
+                return self.remove_favorite(&image.id).await;
+            }
+            let Some(path) = guard.current_file_path.clone() else {
+                guard.error_message = Some("There is no wallpaper to save yet.".to_string());
+                return Self::snapshot_from(&guard);
+            };
+            (image, path, guard.current_content_hash.clone())
+        };
+
+        let lib = self.favorites.clone();
+        let saved_at = now_epoch_secs();
+        let image_for_copy = image.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            lib.add_file(&path, &image_for_copy, hash, saved_at)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+
+        let mut guard = self.inner.lock().await;
+        match result {
+            Ok(favorite) => {
+                guard.favorites.retain(|f| f.image.id != favorite.image.id);
+                guard.favorites.insert(0, favorite);
+                guard.error_message = self.favorites.save(&guard.favorites).err();
+            }
+            Err(e) => guard.error_message = Some(format!("Could not save to Favorites: {e}")),
+        }
+        Self::snapshot_from(&guard)
+    }
+
+    pub async fn remove_favorite(&self, id: &str) -> AppStateSnapshot {
+        let mut guard = self.inner.lock().await;
+        if let Some(pos) = guard.favorites.iter().position(|f| f.image.id == id) {
+            let removed = guard.favorites.remove(pos);
+            self.favorites.remove_files(&removed);
+            guard.error_message = self.favorites.save(&guard.favorites).err();
+        }
+        Self::snapshot_from(&guard)
+    }
+
+    /// Favorites with thumbnails for the gallery, newest first.
+    pub async fn list_favorites(&self) -> Vec<FavoriteView> {
+        let entries = self.inner.lock().await.favorites.clone();
+        let lib = self.favorites.clone();
+        tokio::task::spawn_blocking(move || {
+            entries
+                .into_iter()
+                .map(|f| FavoriteView {
+                    id: f.image.id.clone(),
+                    thumbnail_data_url: lib.thumbnail_data_url(&f),
+                    saved_at_epoch_secs: f.saved_at_epoch_secs,
+                    image: f.image,
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// Sets a saved wallpaper on the desktop. It stays until the next scheduled change.
+    pub async fn apply_favorite(&self, id: &str) -> AppStateSnapshot {
+        let (favorite, scope) = {
+            let mut guard = self.inner.lock().await;
+            if guard.is_loading {
+                guard.error_message =
+                    Some("Wait for the current wallpaper download to finish.".to_string());
+                return Self::snapshot_from(&guard);
+            }
+            let Some(favorite) = guard.favorites.iter().find(|f| f.image.id == id).cloned() else {
+                guard.error_message = Some("That wallpaper is no longer in Favorites.".to_string());
+                return Self::snapshot_from(&guard);
+            };
+            guard.is_loading = true;
+            guard.error_message = None;
+            (favorite, guard.settings.display_scope)
+        };
+
+        let source = self.favorites.file_path(&favorite);
+        let cache = self.cache.clone();
+        let fav_id = favorite.image.id.clone();
+        let staged = tokio::task::spawn_blocking(move || {
+            let path = cache
+                .import_validated_file(&source, &fav_id)
+                .map_err(|e| e.to_string())?;
+            let preview = WallpaperCache::make_preview_data_url(&path);
+            Ok::<_, String>((path, preview))
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+
+        let applied = match staged {
+            Ok((path, preview)) => match self.applier.apply(&path, scope) {
+                Ok(()) => Ok((path, preview)),
+                Err(e) => {
+                    let _ = fs::remove_file(&path);
+                    Err(match e {
+                        WallpaperError::ApplyFailed(msg) => msg,
+                        other => other.to_string(),
+                    })
+                }
+            },
+            Err(e) => Err(e),
+        };
+
+        let mut guard = self.inner.lock().await;
+        guard.is_loading = false;
+        match applied {
+            Ok((path, preview)) => {
+                guard.current_image = Some(favorite.image.clone());
+                guard.current_file_path = Some(path.clone());
+                guard.current_content_hash = favorite.content_hash.clone();
+                guard.preview_data_url = preview;
+                guard.error_message = None;
+                Self::record_bounded(&mut guard.recent_image_ids, favorite.image.id.clone(), 200);
+                if let Some(hash) = favorite.content_hash.clone() {
+                    Self::record_bounded(&mut guard.recent_content_hashes, hash, 200);
+                }
+                guard.next_change_epoch_secs = if guard.settings.is_paused {
+                    None
+                } else {
+                    guard
+                        .settings
+                        .frequency
+                        .interval_secs()
+                        .map(|s| now_epoch_secs() + s)
+                };
+                let mut protected = HashSet::new();
+                protected.insert(path);
+                let cache = self.cache.clone();
+                tokio::task::spawn_blocking(move || cache.prune_old(&protected, 8));
+                self.persist_locked(&guard);
+            }
+            Err(e) => guard.error_message = Some(e),
+        }
+        Self::snapshot_from(&guard)
+    }
+
+    // MARK: Download
+
+    /// Copies the current wallpaper at full resolution into the Downloads folder.
+    pub async fn download_current(&self) -> Result<PathBuf, String> {
+        let (image, path) = {
+            let guard = self.inner.lock().await;
+            match (guard.current_image.clone(), guard.current_file_path.clone()) {
+                (Some(i), Some(p)) => (i, p),
+                _ => return Err("There is no wallpaper to download yet.".to_string()),
+            }
+        };
+        self.export(path, image).await
+    }
+
+    /// Copies a saved wallpaper at full resolution into the Downloads folder.
+    pub async fn download_favorite(&self, id: &str) -> Result<PathBuf, String> {
+        let favorite = {
+            let guard = self.inner.lock().await;
+            guard.favorites.iter().find(|f| f.image.id == id).cloned()
+        }
+        .ok_or_else(|| "That wallpaper is no longer in Favorites.".to_string())?;
+        self.export(self.favorites.file_path(&favorite), favorite.image)
+            .await
+    }
+
+    async fn export(&self, source: PathBuf, image: HubbleImage) -> Result<PathBuf, String> {
+        let dir = self.downloads_dir.clone();
+        let saved = tokio::task::spawn_blocking(move || favorites::export_copy(&source, &image, &dir))
+            .await
+            .map_err(|e| e.to_string())??;
+        self.inner.lock().await.last_download_path = Some(saved.clone());
+        Ok(saved)
+    }
+
+    pub async fn last_download_path(&self) -> Option<PathBuf> {
+        self.inner.lock().await.last_download_path.clone()
     }
 
     async fn fetch_and_apply_inner(
@@ -481,6 +708,11 @@ impl WallpaperStore {
             is_loading: inner.is_loading,
             error_message: inner.error_message.clone(),
             next_change_epoch_secs: inner.next_change_epoch_secs,
+            favorite_ids: inner.favorites.iter().map(|f| f.image.id.clone()).collect(),
+            is_current_favorite: inner
+                .current_image
+                .as_ref()
+                .is_some_and(|c| inner.favorites.iter().any(|f| f.image.id == c.id)),
         }
     }
 
@@ -513,6 +745,94 @@ mod tests {
         fn apply(&self, _file_path: &std::path::Path, _scope: DisplayScope) -> Result<(), WallpaperError> {
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn favorites_save_apply_download_and_remove() {
+        use image::{ImageBuffer, Rgb};
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.jpg");
+        ImageBuffer::from_fn(1920, 1080, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 40]))
+            .save_with_format(&src, image::ImageFormat::Jpeg)
+            .unwrap();
+
+        let cache = WallpaperCache::new(dir.path().join("cache"));
+        let lib = FavoritesLibrary::new(dir.path().join("favorites"));
+        let downloads = dir.path().join("downloads");
+        let state_file = dir.path().join("state.json");
+        let make_store = || {
+            WallpaperStore::with_options(
+                state_file.clone(),
+                cache.clone(),
+                lib.clone(),
+                downloads.clone(),
+                HubbleClient::new(),
+                Arc::new(NoopApplier),
+            )
+        };
+        let store = make_store();
+
+        let saved = cache.save_validated_image(&src, "heic1501a").unwrap();
+        let image = HubbleImage {
+            id: "heic1501a".into(),
+            title: "Pillars of Creation".into(),
+            credit: "ESA/Hubble & NASA".into(),
+            date_captured: Some("2014".into()),
+            image_url: "https://cdn.esahubble.org/archives/images/large/heic1501a.jpg".into(),
+            fallback_image_url: None,
+            details_url: "https://esahubble.org/images/heic1501a/".into(),
+            width: Some(1920),
+            height: Some(1080),
+        };
+        {
+            let mut g = store.inner.lock().await;
+            g.current_image = Some(image.clone());
+            g.current_file_path = Some(saved.file_path.clone());
+            g.current_content_hash = Some(saved.content_hash.clone());
+        }
+
+        let snap = store.toggle_current_favorite().await;
+        assert!(snap.is_current_favorite);
+        assert_eq!(snap.favorite_ids, vec!["heic1501a".to_string()]);
+        let views = store.list_favorites().await;
+        assert_eq!(views.len(), 1);
+        assert!(views[0].thumbnail_data_url.is_some());
+
+        let downloaded = store.download_current().await.unwrap();
+        assert_eq!(downloaded.parent().unwrap(), downloads.as_path());
+        assert_eq!(
+            downloaded.file_name().unwrap().to_string_lossy(),
+            "Pillars of Creation (heic1501a).jpg"
+        );
+        let second = store.download_favorite("heic1501a").await.unwrap();
+        assert!(second.to_string_lossy().ends_with(" 2.jpg"));
+
+        // Simulate moving on to another wallpaper, then bring the favorite back.
+        {
+            let mut g = store.inner.lock().await;
+            g.current_image = None;
+            g.current_file_path = None;
+        }
+        store.update_frequency(ChangeFrequency::Hourly).await;
+        let snap = store.apply_favorite("heic1501a").await;
+        assert!(snap.error_message.is_none(), "{:?}", snap.error_message);
+        assert!(snap.is_current_favorite);
+        assert!(snap.preview_data_url.is_some());
+        assert!(snap.next_change_epoch_secs.is_some());
+        let applied = store.current_file_path().await.unwrap();
+        assert_eq!(applied.parent().unwrap(), cache.directory.as_path());
+
+        // Favorites survive a relaunch.
+        let relaunched = make_store();
+        assert_eq!(relaunched.snapshot().await.favorite_ids, vec!["heic1501a".to_string()]);
+        assert!(relaunched.snapshot().await.is_current_favorite);
+
+        // Removing deletes the favorite but leaves the applied cache copy alone.
+        let snap = store.toggle_current_favorite().await;
+        assert!(snap.favorite_ids.is_empty());
+        assert!(applied.exists());
+        assert!(lib.load().is_empty());
+        assert!(store.apply_favorite("heic1501a").await.error_message.is_some());
     }
 
     #[tokio::test]

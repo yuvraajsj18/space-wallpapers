@@ -27,6 +27,19 @@ const els = {
   updateSub: document.getElementById("updateSub"),
   installUpdateBtn: document.getElementById("installUpdateBtn"),
   statusText: document.getElementById("statusText"),
+  favoriteBtn: document.getElementById("favoriteBtn"),
+  downloadBtn: document.getElementById("downloadBtn"),
+  openFavoritesBtn: document.getElementById("openFavoritesBtn"),
+  favoritesCount: document.getElementById("favoritesCount"),
+  gallery: document.getElementById("gallery"),
+  closeGalleryBtn: document.getElementById("closeGalleryBtn"),
+  galleryGrid: document.getElementById("galleryGrid"),
+  galleryEmpty: document.getElementById("galleryEmpty"),
+  gallerySubtitle: document.getElementById("gallerySubtitle"),
+  galleryError: document.getElementById("galleryError"),
+  toast: document.getElementById("toast"),
+  toastText: document.getElementById("toastText"),
+  toastAction: document.getElementById("toastAction"),
 };
 
 let latestState = null;
@@ -78,6 +91,14 @@ function render(state) {
     els.creditRow.hidden = false;
     els.metaActions.hidden = false;
     els.revealFileBtn.hidden = !state.currentLocalFile;
+    els.downloadBtn.hidden = !state.currentLocalFile;
+    els.favoriteBtn.hidden = !state.currentLocalFile;
+    const fav = Boolean(state.isCurrentFavorite);
+    els.favoriteBtn.classList.toggle("is-active", fav);
+    els.favoriteBtn.setAttribute("aria-pressed", String(fav));
+    const favLabel = fav ? "Remove from Favorites" : "Save to Favorites";
+    els.favoriteBtn.title = favLabel;
+    els.favoriteBtn.setAttribute("aria-label", favLabel);
   } else {
     els.imageTitle.textContent = "Hubble Space Telescope";
     els.metaRow.textContent =
@@ -106,7 +127,260 @@ function render(state) {
   }
 
   els.statusText.textContent = formatStatus(state);
+
+  const favCount = (state.favoriteIds || []).length;
+  els.favoritesCount.hidden = favCount === 0;
+  els.favoritesCount.textContent = String(favCount);
+
+  if (!els.gallery.hidden) {
+    if (state.errorMessage) {
+      els.galleryError.textContent = state.errorMessage;
+      els.galleryError.hidden = false;
+    } else {
+      els.galleryError.hidden = true;
+    }
+    markCurrentTile();
+  }
 }
+
+// ---- Favorites gallery -------------------------------------------------
+
+let favoritesCache = [];
+let favoritesLoadToken = 0;
+
+function formatSavedDate(epochSecs) {
+  if (!epochSecs) return "";
+  const date = new Date(epochSecs * 1000);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, sameYear
+    ? { month: "short", day: "numeric" }
+    : { month: "short", day: "numeric", year: "numeric" });
+}
+
+function iconButton(label, svg, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "icon-btn";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.innerHTML = svg;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return btn;
+}
+
+const DOWNLOAD_SVG =
+  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>';
+const REMOVE_SVG =
+  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
+
+function renderGallery() {
+  const count = favoritesCache.length;
+  els.gallerySubtitle.textContent =
+    count === 0
+      ? "Wallpapers you save show up here"
+      : count === 1
+        ? "1 saved wallpaper"
+        : `${count} saved wallpapers`;
+  els.galleryEmpty.hidden = count > 0;
+  els.galleryGrid.hidden = count === 0;
+  els.galleryGrid.replaceChildren();
+
+  for (const fav of favoritesCache) {
+    const tile = document.createElement("article");
+    tile.className = "fav-tile";
+    tile.dataset.id = fav.id;
+
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "fav-thumb";
+    thumb.setAttribute("aria-label", `Set ${fav.image.title} as wallpaper`);
+    if (fav.thumbnailDataUrl) {
+      const img = document.createElement("img");
+      img.src = fav.thumbnailDataUrl;
+      img.alt = "";
+      img.loading = "lazy";
+      thumb.appendChild(img);
+    }
+    const overlay = document.createElement("span");
+    overlay.className = "fav-thumb-overlay";
+    overlay.textContent = "Set as Wallpaper";
+    thumb.appendChild(overlay);
+    const badge = document.createElement("span");
+    badge.className = "fav-badge";
+    badge.textContent = "On desktop";
+    badge.hidden = true;
+    thumb.appendChild(badge);
+    thumb.addEventListener("click", () => applyFavorite(fav.id));
+
+    const meta = document.createElement("div");
+    meta.className = "fav-meta";
+    const copy = document.createElement("div");
+    copy.className = "fav-copy";
+    const title = document.createElement("div");
+    title.className = "fav-title";
+    title.textContent = fav.image.title;
+    title.title = fav.image.title;
+    const sub = document.createElement("div");
+    sub.className = "fav-sub";
+    const parts = [];
+    if (fav.image.width && fav.image.height) parts.push(`${fav.image.width} × ${fav.image.height}`);
+    parts.push(formatSavedDate(fav.savedAtEpochSecs));
+    sub.textContent = parts.filter(Boolean).join(" · ");
+    copy.append(title, sub);
+
+    meta.append(
+      copy,
+      iconButton("Download full resolution", DOWNLOAD_SVG, () => downloadFavorite(fav.id)),
+      removeButton(fav),
+    );
+
+    tile.append(thumb, meta);
+    els.galleryGrid.appendChild(tile);
+  }
+  markCurrentTile();
+}
+
+function markCurrentTile() {
+  const currentId = latestState?.currentImage?.id;
+  const busy = Boolean(latestState?.isLoading);
+  for (const tile of els.galleryGrid.children) {
+    const isCurrent = tile.dataset.id === currentId;
+    tile.classList.toggle("is-current", isCurrent);
+    const thumb = tile.querySelector(".fav-thumb");
+    thumb.disabled = isCurrent || busy;
+    tile.querySelector(".fav-badge").hidden = !isCurrent;
+    tile.querySelector(".fav-thumb-overlay").hidden = isCurrent;
+  }
+}
+
+async function loadFavorites() {
+  const token = ++favoritesLoadToken;
+  try {
+    const list = await invoke("list_favorites");
+    if (token !== favoritesLoadToken) return;
+    favoritesCache = list || [];
+    renderGallery();
+  } catch (err) {
+    showGalleryError(err);
+  }
+}
+
+function showGalleryError(err) {
+  els.galleryError.textContent = typeof err === "string" ? err : "Something went wrong";
+  els.galleryError.hidden = false;
+}
+
+function openGallery() {
+  els.gallery.hidden = false;
+  els.galleryError.hidden = true;
+  loadFavorites();
+  els.closeGalleryBtn.focus();
+}
+
+function closeGallery() {
+  els.gallery.hidden = true;
+  els.openFavoritesBtn.focus();
+}
+
+async function applyFavorite(id) {
+  if (latestState?.isLoading) return;
+  const snap = await invoke("apply_favorite", { id });
+  render(snap);
+}
+
+// First click arms the button, a second click within 3 s removes. Avoids native confirm dialogs,
+// which not every desktop webview supports.
+function removeButton(fav) {
+  let armedTimer = null;
+  const btn = iconButton("Remove from Favorites", REMOVE_SVG, async () => {
+    if (!btn.classList.contains("is-armed")) {
+      btn.classList.add("is-armed");
+      btn.title = "Click again to remove";
+      btn.setAttribute("aria-label", `Click again to remove ${fav.image.title}`);
+      armedTimer = setTimeout(() => {
+        btn.classList.remove("is-armed");
+        btn.title = "Remove from Favorites";
+        btn.setAttribute("aria-label", "Remove from Favorites");
+      }, 3000);
+      return;
+    }
+    clearTimeout(armedTimer);
+    btn.disabled = true;
+    const snap = await invoke("remove_favorite", { id: fav.id });
+    render(snap);
+  });
+  return btn;
+}
+
+async function downloadFavorite(id) {
+  try {
+    const name = await invoke("download_favorite", { id });
+    showDownloadToast(name);
+  } catch (err) {
+    showGalleryError(err);
+  }
+}
+
+// ---- Download toast ----------------------------------------------------
+
+let toastTimer = null;
+
+function showDownloadToast(fileName) {
+  els.toastText.textContent = "Saved to Downloads";
+  els.toast.title = fileName || "";
+  els.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    els.toast.hidden = true;
+  }, 4000);
+}
+
+els.toastAction.addEventListener("click", () => {
+  invoke("reveal_last_download");
+  els.toast.hidden = true;
+});
+
+els.favoriteBtn.addEventListener("click", async () => {
+  els.favoriteBtn.disabled = true;
+  try {
+    const snap = await invoke("toggle_favorite");
+    render(snap);
+  } finally {
+    els.favoriteBtn.disabled = false;
+  }
+});
+
+els.downloadBtn.addEventListener("click", async () => {
+  els.downloadBtn.disabled = true;
+  try {
+    const name = await invoke("download_current");
+    showDownloadToast(name);
+  } catch (err) {
+    els.errorText.textContent = typeof err === "string" ? err : "Download failed";
+    els.errorBanner.hidden = false;
+  } finally {
+    els.downloadBtn.disabled = false;
+  }
+});
+
+els.openFavoritesBtn.addEventListener("click", openGallery);
+els.closeGalleryBtn.addEventListener("click", closeGallery);
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.gallery.hidden) {
+    e.preventDefault();
+    closeGallery();
+  }
+});
+
+listen("favorites-changed", () => {
+  if (!els.gallery.hidden) loadFavorites();
+});
+
+listen("open-favorites", openGallery);
 
 els.nextBtn.addEventListener("click", async () => {
   const snap = await invoke("next_wallpaper");

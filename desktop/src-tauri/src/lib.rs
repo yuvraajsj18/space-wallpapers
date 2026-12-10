@@ -1,10 +1,12 @@
 pub mod cache;
+pub mod favorites;
 pub mod hubble;
 mod jpeg_validator;
 pub mod models;
 pub mod store;
 pub mod wallpaper;
 
+use crate::favorites::FavoriteView;
 use crate::models::{AppStateSnapshot, ChangeFrequency, DisplayScope};
 use crate::store::WallpaperStore;
 use serde::Serialize;
@@ -108,6 +110,77 @@ async fn reveal_current_file(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn toggle_favorite(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppStateSnapshot, String> {
+    let snap = state.store.toggle_current_favorite().await;
+    emit_state(&app, &snap);
+    let _ = app.emit("favorites-changed", ());
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn remove_favorite(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<AppStateSnapshot, String> {
+    let snap = state.store.remove_favorite(&id).await;
+    emit_state(&app, &snap);
+    let _ = app.emit("favorites-changed", ());
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn apply_favorite(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<AppStateSnapshot, String> {
+    let mut loading = state.store.snapshot().await;
+    if !loading.is_loading {
+        loading.is_loading = true;
+        emit_state(&app, &loading);
+    }
+    let snap = state.store.apply_favorite(&id).await;
+    emit_state(&app, &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn list_favorites(state: State<'_, AppState>) -> Result<Vec<FavoriteView>, String> {
+    Ok(state.store.list_favorites().await)
+}
+
+/// Returns the saved file name so the UI can confirm where it went.
+#[tauri::command]
+async fn download_current(state: State<'_, AppState>) -> Result<String, String> {
+    let path = state.store.download_current().await?;
+    Ok(file_name_of(&path))
+}
+
+#[tauri::command]
+async fn download_favorite(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let path = state.store.download_favorite(&id).await?;
+    Ok(file_name_of(&path))
+}
+
+#[tauri::command]
+async fn reveal_last_download(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(path) = state.store.last_download_path().await {
+        wallpaper::reveal_file_in_manager(&path);
+    }
+    Ok(())
+}
+
+fn file_name_of(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 fn open_external_link(url: String) -> Result<(), String> {
     if url.starts_with("https://") {
         wallpaper::open_external_url(&url);
@@ -162,6 +235,13 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> {
     let next_item = MenuItem::with_id(app, "next", "Next Wallpaper", true, None::<&str>)?;
     let pause_item = MenuItem::with_id(app, "toggle_pause", "Pause / Resume", true, None::<&str>)?;
+    let favorite_item =
+        MenuItem::with_id(app, "toggle_favorite", "Save / Remove Favorite", true, None::<&str>)?;
+    let download_item =
+        MenuItem::with_id(app, "download", "Download Wallpaper", true, None::<&str>)?;
+    let favorites_item =
+        MenuItem::with_id(app, "favorites", "Show Favorites…", true, None::<&str>)?;
+    let sep_top = PredefinedMenuItem::separator(app)?;
 
     let freq_manual = MenuItem::with_id(app, "freq_manual", "Manual only", true, None::<&str>)?;
     let freq_5m = MenuItem::with_id(app, "freq_5m", "Every 5 minutes", true, None::<&str>)?;
@@ -180,6 +260,7 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
     let disp_menu = Submenu::with_items(app, "Displays", true, &[&disp_all, &disp_main])?;
 
     let sep = PredefinedMenuItem::separator(app)?;
+    let sep_bottom = PredefinedMenuItem::separator(app)?;
     let check_updates_item =
         MenuItem::with_id(app, "check_updates", "Check for Updates…", true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "Open Space Wall", true, None::<&str>)?;
@@ -190,9 +271,14 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
         &[
             &next_item,
             &pause_item,
+            &sep_top,
+            &favorite_item,
+            &download_item,
+            &favorites_item,
+            &sep,
             &freq_menu,
             &disp_menu,
-            &sep,
+            &sep_bottom,
             &check_updates_item,
             &open_item,
             &quit_item,
@@ -212,6 +298,24 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
                     let _ = app_handle.emit("trigger-update-check", ());
                 }
                 "quit" => app_handle.exit(0),
+                "favorites" => {
+                    show_main_window(&app_handle);
+                    let _ = app_handle.emit("open-favorites", ());
+                }
+                "toggle_favorite" => {
+                    tauri::async_runtime::spawn(async move {
+                        let snap = store.toggle_current_favorite().await;
+                        emit_state(&app_handle, &snap);
+                        let _ = app_handle.emit("favorites-changed", ());
+                    });
+                }
+                "download" => {
+                    tauri::async_runtime::spawn(async move {
+                        if let Ok(path) = store.download_current().await {
+                            wallpaper::reveal_file_in_manager(&path);
+                        }
+                    });
+                }
                 "next" => {
                     tauri::async_runtime::spawn(async move {
                         let mut loading = store.snapshot().await;
@@ -313,6 +417,13 @@ pub fn run() {
             set_display_scope,
             toggle_paused,
             reveal_current_file,
+            toggle_favorite,
+            remove_favorite,
+            apply_favorite,
+            list_favorites,
+            download_current,
+            download_favorite,
+            reveal_last_download,
             open_external_link,
             check_for_update,
             install_update
