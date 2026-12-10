@@ -75,8 +75,38 @@ const RELEASE_SPECS: readonly ReleaseSpec[] = [
 ] as const;
 
 const REDIRECT_HOSTS = new Set(["www.spacewall.app", "space.yuvraj.tech"]);
-const POSTHOG_API_HOST = "https://us.i.posthog.com";
-const POSTHOG_ASSETS_HOST = "https://us-assets.i.posthog.com";
+const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/i/v0/e/";
+
+const PULSE_EVENTS = new Set([
+  "$pageview",
+  "$pageleave",
+  "downloads_sheet_opened",
+  "download_clicked",
+  "preview_wallpaper_cycled",
+  "preview_setting_changed",
+]);
+const PULSE_SERVER_OWNED = new Set([
+  "$geoip_city_name",
+  "$geoip_continent_code",
+  "$geoip_country_code",
+  "$geoip_subdivision_1_code",
+  "$geoip_subdivision_1_name",
+  "$geoip_time_zone",
+  "$geoip_disable",
+  "$host",
+  "$insert_id",
+  "$ip",
+  "$process_person_profile",
+  "$session_id",
+  "distinct_id",
+  "event_source",
+  "release",
+]);
+const PULSE_MAX_BODY_BYTES = 16_384;
+const PULSE_SESSION_IDLE_SECONDS = 30 * 60;
+const PULSE_SESSION_ABSOLUTE_MS = 24 * 60 * 60 * 1_000;
+const PULSE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const PULSE_BOT_UA = /(?:bot|crawler|spider|headlesschrome|lighthouse|pagespeed|preview)/iu;
 
 const EXCLUDED_KEYWORDS = [
   "artist's impression",
@@ -130,26 +160,9 @@ export default {
       return Response.redirect(target, 301);
     }
 
-    // Public client analytics configuration (PostHog US token + first-party reverse-proxy path)
-    if (url.pathname === "/api/config" && request.method === "GET") {
-      return new Response(
-        JSON.stringify({
-          posthogToken: env.POSTHOG_PROJECT_TOKEN || null,
-          posthogHost: "/ingest",
-        }),
-        {
-          headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "public, max-age=300",
-            "X-Content-Type-Options": "nosniff",
-          },
-        }
-      );
-    }
-
-    // First-party PostHog US reverse proxy (/ingest/* -> us.i.posthog.com, /ingest/static/* -> us-assets.i.posthog.com)
-    if (url.pathname === "/ingest" || url.pathname.startsWith("/ingest/")) {
-      return handlePostHogProxy(request, url);
+    // First-party browser analytics collector (no PostHog SDK or token exposed to browser)
+    if (url.pathname === "/api/pulse") {
+      return handlePulseRequest(request, env, ctx, version);
     }
 
     // Release metadata API (reads real sizes & checksums from R2)
@@ -626,36 +639,224 @@ async function handleSparkleAppcast(
   });
 }
 
-async function handlePostHogProxy(request: Request, url: URL): Promise<Response> {
-  const strippedPath = url.pathname.slice("/ingest".length) || "/";
-  const isStatic = strippedPath.startsWith("/static/");
-  const upstreamBase = isStatic ? POSTHOG_ASSETS_HOST : POSTHOG_API_HOST;
-  const upstreamUrl = `${upstreamBase}${strippedPath}${url.search}`;
+type CloudflareGeo = {
+  city?: string;
+  continent?: string;
+  country?: string;
+  region?: string;
+  regionCode?: string;
+  timezone?: string;
+};
 
-  const headers = new Headers(request.headers);
-  headers.delete("cookie");
-  headers.delete("host");
+function pulseNoStore(status: number, body: string | null = null): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...(body ? { "Content-Type": "text/plain; charset=utf-8" } : {}),
+    },
+  });
+}
 
-  try {
-    const init: RequestInit = {
-      method: request.method,
-      headers,
-      redirect: "follow",
-    };
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      init.body = request.body;
+function parseCookies(request: Request): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 1) continue;
+    try {
+      result.set(part.slice(0, idx).trim(), decodeURIComponent(part.slice(idx + 1).trim()));
+    } catch {
+      // ignore malformed cookie
     }
-    const upstream = await fetch(upstreamUrl, init);
-    const outHeaders = new Headers(upstream.headers);
-    outHeaders.delete("set-cookie");
-    return new Response(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: outHeaders,
-    });
-  } catch {
-    return new Response("Analytics upstream unavailable", { status: 502 });
   }
+  return result;
+}
+
+function isSameOriginPulse(request: Request): boolean {
+  const url = new URL(request.url);
+  const site = request.headers.get("sec-fetch-site");
+  const origin = request.headers.get("origin");
+  if (site === "cross-site") return false;
+  if (origin) return origin === url.origin && (!site || site === "same-origin");
+  return site === "same-origin" || url.hostname === "localhost" || url.hostname === "127.0.0.1";
+}
+
+function makePulseCookie(name: string, value: string, maxAge: number, secure: boolean): string {
+  return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
+function validAnonCookie(value: string | undefined): value is string {
+  return Boolean(value && value.startsWith("anon_") && PULSE_UUID.test(value.slice(5)));
+}
+
+function validSessionCookie(value: string | undefined): value is string {
+  return Boolean(value && PULSE_UUID.test(value));
+}
+
+function validSessionStarted(value: string | undefined, nowMs: number): boolean {
+  if (!value || !/^\d{1,16}$/u.test(value)) return false;
+  const startedAt = Number(value);
+  return Number.isSafeInteger(startedAt) && startedAt <= nowMs && nowMs - startedAt < PULSE_SESSION_ABSOLUTE_MS;
+}
+
+function parsePulseUserAgent(request: Request): Record<string, string> {
+  const ua = request.headers.get("user-agent") ?? "";
+  const props: Record<string, string> = {};
+  const browsers: Array<[string, RegExp]> = [
+    ["Edge", /Edg(?:A|iOS)?\/([0-9.]+)/u],
+    ["Chrome", /(?:Chrome|CriOS)\/([0-9.]+)/u],
+    ["Firefox", /(?:Firefox|FxiOS)\/([0-9.]+)/u],
+    ["Safari", /Version\/([0-9.]+).*Safari\//u],
+  ];
+  for (const [name, re] of browsers) {
+    const m = ua.match(re);
+    if (m) {
+      props.$browser = name;
+      props.$browser_version = m[1].slice(0, 24);
+      break;
+    }
+  }
+  const oses: Array<[string, RegExp]> = [
+    ["iOS", /(?:iPhone )?OS ([0-9_]+)/u],
+    ["Android", /Android ([0-9.]+)/u],
+    ["macOS", /Mac OS X ([0-9_]+)/u],
+    ["Windows", /Windows NT ([0-9.]+)/u],
+  ];
+  for (const [name, re] of oses) {
+    const m = ua.match(re);
+    if (m) {
+      props.$os = name;
+      props.$os_version = m[1].replaceAll("_", ".").slice(0, 24);
+      break;
+    }
+  }
+  if (!props.$os && /Linux/u.test(ua)) props.$os = "Linux";
+  props.$device_type = /iPad|Tablet|Android(?!.*Mobile)/u.test(ua)
+    ? "Tablet"
+    : /Mobi|iPhone|Android/u.test(ua)
+      ? "Mobile"
+      : "Desktop";
+  return props;
+}
+
+function extractCloudflareGeo(request: Request): Record<string, string> {
+  const cf = (request as Request & { cf?: CloudflareGeo }).cf;
+  if (!cf) return {};
+  const props: Record<string, string> = {};
+  if (typeof cf.country === "string" && /^[A-Z]{2}$/u.test(cf.country)) props.$geoip_country_code = cf.country;
+  if (typeof cf.continent === "string" && /^[A-Z]{2}$/u.test(cf.continent)) props.$geoip_continent_code = cf.continent;
+  if (typeof cf.regionCode === "string" && cf.regionCode.length <= 16) props.$geoip_subdivision_1_code = cf.regionCode;
+  if (typeof cf.region === "string" && cf.region.length <= 100) props.$geoip_subdivision_1_name = cf.region;
+  if (typeof cf.city === "string" && cf.city.length <= 100) props.$geoip_city_name = cf.city;
+  if (typeof cf.timezone === "string" && cf.timezone.length <= 100) props.$geoip_time_zone = cf.timezone;
+  return props;
+}
+
+function sanitizePulseProperties(raw: unknown): Record<string, string | number | boolean> {
+  const clean: Record<string, string | number | boolean> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return clean;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (PULSE_SERVER_OWNED.has(key) || key.length > 64) continue;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.length > 0 && trimmed.length <= 500) clean[key] = trimmed;
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      clean[key] = value;
+    } else if (typeof value === "boolean") {
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
+
+async function handlePulseRequest(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  version: string
+): Promise<Response> {
+  if (request.method !== "POST") return pulseNoStore(405, "Method Not Allowed");
+  if (!isSameOriginPulse(request)) return pulseNoStore(403, "Forbidden");
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return pulseNoStore(415, "Unsupported Media Type");
+  }
+  if (PULSE_BOT_UA.test(request.headers.get("user-agent") ?? "")) return pulseNoStore(204);
+
+  const rawText = await request.text();
+  if (rawText.length > PULSE_MAX_BODY_BYTES) return pulseNoStore(413, "Payload Too Large");
+
+  let parsed: { event?: unknown; properties?: unknown; sent_at?: unknown };
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return pulseNoStore(400, "Invalid JSON");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return pulseNoStore(400, "Invalid Payload");
+  }
+  if (typeof parsed.event !== "string" || !PULSE_EVENTS.has(parsed.event)) {
+    return pulseNoStore(400, "Unsupported Event");
+  }
+
+  const reqUrl = new URL(request.url);
+  const secure = reqUrl.protocol === "https:";
+  const prefix = secure ? "__Host-" : "";
+  const anonCookieName = `${prefix}sw_anon_id`;
+  const sessionCookieName = `${prefix}sw_session_id`;
+  const sessionStartedName = `${prefix}sw_session_started`;
+
+  const reqCookies = parseCookies(request);
+  const nowMs = Date.now();
+  const setCookies: string[] = [];
+
+  const existingAnon = reqCookies.get(anonCookieName);
+  const distinctId = validAnonCookie(existingAnon) ? existingAnon : `anon_${crypto.randomUUID()}`;
+  if (distinctId !== existingAnon) {
+    setCookies.push(makePulseCookie(anonCookieName, distinctId, 365 * 24 * 60 * 60, secure));
+  }
+
+  let sessionId = reqCookies.get(sessionCookieName);
+  if (!validSessionCookie(sessionId) || !validSessionStarted(reqCookies.get(sessionStartedName), nowMs)) {
+    sessionId = crypto.randomUUID();
+    setCookies.push(
+      makePulseCookie(sessionStartedName, String(nowMs), PULSE_SESSION_ABSOLUTE_MS / 1_000, secure)
+    );
+  }
+  setCookies.push(makePulseCookie(sessionCookieName, sessionId, PULSE_SESSION_IDLE_SECONDS, secure));
+
+  const clientProps = sanitizePulseProperties(parsed.properties);
+  const rawPathname = typeof clientProps.$pathname === "string" ? clientProps.$pathname : "/";
+  const pathname = rawPathname.startsWith("/") ? rawPathname : "/";
+
+  const properties: Record<string, unknown> = {
+    ...clientProps,
+    $current_url: `${reqUrl.origin}${pathname}`,
+    $pathname: pathname,
+    $host: reqUrl.host,
+    $geoip_disable: true,
+    $insert_id: crypto.randomUUID(),
+    $process_person_profile: false,
+    $session_id: sessionId,
+    event_source: "browser_observer",
+    release: version,
+    ...parsePulseUserAgent(request),
+    ...extractCloudflareGeo(request),
+  };
+
+  let timestamp: string | undefined;
+  if (typeof parsed.sent_at === "string") {
+    const ms = Date.parse(parsed.sent_at);
+    if (Number.isFinite(ms) && ms >= nowMs - 24 * 60 * 60 * 1_000 && ms <= nowMs + 5 * 60 * 1_000) {
+      timestamp = new Date(ms).toISOString();
+    }
+  }
+
+  capturePostHog(env, ctx, parsed.event, distinctId, properties, timestamp);
+
+  const response = pulseNoStore(202);
+  for (const c of setCookies) response.headers.append("Set-Cookie", c);
+  return response;
 }
 
 function getRequestCountry(request: Request): string | null {
@@ -680,7 +881,8 @@ function capturePostHog(
   ctx: ExecutionContext,
   event: string,
   distinctId: string | Promise<string>,
-  properties: Record<string, unknown>
+  properties: Record<string, unknown>,
+  timestamp?: string
 ): void {
   const token = env.POSTHOG_PROJECT_TOKEN;
   if (!token) return;
@@ -688,13 +890,14 @@ function capturePostHog(
     (async () => {
       try {
         const resolvedId = await distinctId;
-        await fetch(`${POSTHOG_API_HOST}/capture/`, {
+        await fetch(POSTHOG_CAPTURE_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             api_key: token,
             event,
             distinct_id: resolvedId,
+            ...(timestamp ? { timestamp } : {}),
             properties: {
               ...properties,
               $process_person_profile: false,

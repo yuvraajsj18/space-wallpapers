@@ -141,8 +141,20 @@ for nested in \
   fi
 done
 codesign "${SIGN_ARGS[@]}" "$APP_BUNDLE"
+codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
 
-# Create Sparkle auto-update archive (.zip) and sign with EdDSA key if sign_update is available
+NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+if [[ -n "$NOTARY_PROFILE" && "$SIGN_ID" != "-" ]]; then
+  echo "Submitting $DISPLAY_NAME.app for Apple notarization (profile: $NOTARY_PROFILE)..."
+  NOTARY_APP_ZIP="$WORK_DIR/notary-app.zip"
+  ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$NOTARY_APP_ZIP"
+  xcrun notarytool submit "$NOTARY_APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$APP_BUNDLE"
+  xcrun stapler validate "$APP_BUNDLE"
+  rm -f "$NOTARY_APP_ZIP"
+fi
+
+# Create Sparkle auto-update archive (.zip) from signed (and stapled) app bundle and sign with EdDSA key
 rm -f "$ZIP_PATH" "$ZIP_PATH.ed25519"
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
 SIGN_UPDATE_BIN="${SPARKLE_SIGN_UPDATE:-$HOME/.config/spacewall/sparkle-2.10.1/bin/sign_update}"
@@ -230,6 +242,14 @@ hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG_PATH" >/d
 
 if [[ "$SIGN_ID" != "-" ]]; then
   codesign --force --sign "$SIGN_ID" --timestamp "$DMG_PATH"
+  codesign --verify --verbose=2 "$DMG_PATH"
+  if [[ -n "$NOTARY_PROFILE" ]]; then
+    echo "Submitting $DMG_NAME for Apple notarization (profile: $NOTARY_PROFILE)..."
+    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG_PATH"
+    xcrun stapler validate "$DMG_PATH"
+    spctl -a -t open --context context:primary-signature -vv "$DMG_PATH"
+  fi
 fi
 
 shasum -a 256 "$DMG_PATH" > "$DMG_PATH.sha256"

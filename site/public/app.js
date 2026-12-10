@@ -1,77 +1,109 @@
 (() => {
-  // Fail-safe PostHog US analytics loader (first-party /ingest reverse proxy)
-  const analytics = {
-    ready: false,
-    disabled: false,
-    queue: [],
-  };
+  // First-party /api/pulse analytics collector (no third-party SDK or client token)
+  const PULSE_ENDPOINT = "/api/pulse";
+  const pageviewId =
+    typeof crypto?.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const pageStartedAtMs = Date.now();
+  let pageleaveSent = false;
 
-  function track(event, properties = {}) {
-    if (analytics.disabled) return;
+  function commonPulseProperties() {
+    const props = {
+      $pathname: window.location.pathname || "/",
+      $pageview_id: pageviewId,
+      $viewport_width: window.innerWidth,
+      $viewport_height: window.innerHeight,
+      $screen_width: window.screen?.width || 0,
+      $screen_height: window.screen?.height || 0,
+      $timezone_offset: new Date().getTimezoneOffset(),
+    };
     try {
-      if (analytics.ready && window.posthog?.capture) {
-        window.posthog.capture(event, properties);
-      } else if (analytics.queue.length < 30) {
-        analytics.queue.push([event, properties]);
-      }
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) props.$timezone = tz;
     } catch {
-      // ignore analytics errors
+      // ignore Intl errors
+    }
+    return props;
+  }
+
+  function dispatchPulse(event, properties = {}, delivery = "regular") {
+    try {
+      const body = JSON.stringify({
+        event,
+        sent_at: new Date().toISOString(),
+        properties: {
+          ...commonPulseProperties(),
+          ...properties,
+        },
+      });
+      if (delivery === "page_exit" && typeof navigator.sendBeacon === "function") {
+        try {
+          if (navigator.sendBeacon(PULSE_ENDPOINT, new Blob([body], { type: "application/json" }))) {
+            return;
+          }
+        } catch {
+          // fall through to keepalive fetch
+        }
+      }
+      void fetch(PULSE_ENDPOINT, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        keepalive: true,
+        body,
+      }).catch(() => {});
+    } catch {
+      // analytics must never interrupt user interaction
     }
   }
 
-  async function initAnalytics() {
-    try {
-      const res = await fetch("/api/config");
-      if (!res.ok) {
-        analytics.disabled = true;
-        analytics.queue.length = 0;
-        return;
-      }
-      const cfg = await res.json();
-      const token = typeof cfg?.posthogToken === "string" ? cfg.posthogToken.trim() : "";
-      const host = typeof cfg?.posthogHost === "string" ? cfg.posthogHost : "/ingest";
-      if (!token) {
-        analytics.disabled = true;
-        analytics.queue.length = 0;
-        return;
-      }
+  function track(event, properties = {}, delivery = "regular") {
+    dispatchPulse(event, properties, delivery);
+  }
 
-      const script = document.createElement("script");
-      script.async = true;
-      script.src = `${host}/static/array.js`;
-      script.onload = () => {
-        try {
-          if (!window.posthog?.init) {
-            analytics.disabled = true;
-            analytics.queue.length = 0;
-            return;
-          }
-          window.posthog.init(token, {
-            api_host: host,
-            ui_host: "https://us.posthog.com",
-            person_profiles: "identified_only",
-            capture_pageview: true,
-            capture_pageleave: true,
-            persistence: "localStorage",
-          });
-          analytics.ready = true;
-          for (const [ev, props] of analytics.queue.splice(0)) {
-            window.posthog.capture(ev, props);
-          }
-        } catch {
-          analytics.disabled = true;
-          analytics.queue.length = 0;
+  function initAnalytics() {
+    const props = {};
+    if (document.referrer) {
+      try {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.protocol === "http:" || refUrl.protocol === "https:") {
+          props.$referrer = `${refUrl.protocol}//${refUrl.host}${refUrl.pathname}`;
+          props.$referring_domain = refUrl.hostname;
         }
-      };
-      script.onerror = () => {
-        analytics.disabled = true;
-        analytics.queue.length = 0;
-      };
-      document.head.appendChild(script);
-    } catch {
-      analytics.disabled = true;
-      analytics.queue.length = 0;
+      } catch {
+        // ignore invalid referrer
+      }
     }
+    if (!props.$referring_domain) {
+      props.$referring_domain = "$direct";
+    }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
+        const val = params.get(key);
+        if (val) props[key] = val;
+      }
+    } catch {
+      // ignore query parse errors
+    }
+
+    dispatchPulse("$pageview", props, "regular");
+
+    const sendPageleave = () => {
+      if (pageleaveSent) return;
+      pageleaveSent = true;
+      dispatchPulse(
+        "$pageleave",
+        {
+          $prev_pageview_id: pageviewId,
+          $prev_pageview_pathname: window.location.pathname || "/",
+          $prev_pageview_duration: Math.max(0, (Date.now() - pageStartedAtMs) / 1000),
+        },
+        "page_exit"
+      );
+    };
+    window.addEventListener("pagehide", sendPageleave, { once: true });
   }
 
   // Initial 8 verified pure-Hubble observations (2048x1536, hosted locally on Workers Assets)
@@ -533,20 +565,6 @@
   });
   document.getElementById("sheetCloseBtn")?.addEventListener("click", closeDownloadsSheet);
 
-  const copyQuarantineBtn = document.getElementById("copyQuarantineCmd");
-  copyQuarantineBtn?.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText('xattr -cr "/Applications/Space Wall.app"');
-      track("quarantine_cmd_copied", { platform: "macos" });
-      copyQuarantineBtn.textContent = "Copied";
-      setTimeout(() => {
-        copyQuarantineBtn.textContent = "Copy";
-      }, 1600);
-    } catch {
-      // ignore clipboard errors
-    }
-  });
-
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#downloadsSheet") && !e.target.closest("#allPlatformsBtn")) {
       closeDownloadsSheet();
@@ -610,13 +628,17 @@
   function trackDownloadClick(releaseId, source) {
     const hydrated = releasesById.get(releaseId);
     const fallback = RELEASE_META[releaseId] || {};
-    track("download_clicked", {
-      release_id: releaseId,
-      platform: hydrated?.platform || fallback.platform || detected,
-      format: hydrated?.format || fallback.format || "",
-      source,
-      detected_os: detected,
-    });
+    track(
+      "download_clicked",
+      {
+        release_id: releaseId,
+        platform: hydrated?.platform || fallback.platform || detected,
+        format: hydrated?.format || fallback.format || "",
+        source,
+        detected_os: detected,
+      },
+      "page_exit"
+    );
   }
 
   document.getElementById("primaryDownloadBtn")?.addEventListener("click", () => {

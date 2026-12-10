@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy — Space Wall</title>
+    <meta
+      name="description"
+      content="Privacy policy for Space Wall desktop apps (macOS, Windows, Linux) and spacewall.app."
+    />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070a10;
+        --card: rgba(16, 21, 32, 0.78);
+        --border: rgba(255, 255, 255, 0.09);
+        --text: #eef2f8;
+        --muted: #98a3b8;
+        --accent: #7cb4ff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(900px 520px at 50% -120px, rgba(72, 128, 224, 0.16), transparent 70%),
+          var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 56px 24px 80px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 15px;
+        letter-spacing: -0.01em;
+        margin-bottom: 28px;
+      }
+
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+      }
+
+      article {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 36px 34px;
+        backdrop-filter: blur(18px);
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+      }
+
+      .updated {
+        margin: 0 0 28px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 17px;
+        letter-spacing: -0.01em;
+      }
+
+      p,
+      li {
+        color: #d6deec;
+        font-size: 15px;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      ul {
+        margin: 0 0 14px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 8px;
+      }
+
+      strong {
+        color: var(--text);
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 13px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .summary {
+        background: rgba(124, 180, 255, 0.07);
+        border: 1px solid rgba(124, 180, 255, 0.2);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 24px;
+        font-size: 14.5px;
+        color: #dfe9fa;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding: 32px 16px 56px;
+        }
+        article {
+          padding: 24px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="/">
+        <img src="/icon.png" alt="Space Wall" width="28" height="28" />
+        <span>Space Wall</span>
+      </a>
+
+      <article>
+        <h1>Privacy Policy</h1>
+        <p class="updated">Last updated: November 30, 2026</p>
+
+        <div class="summary">
+          <strong>Short version:</strong> Space Wall does not require an account, does not collect
+          personal information, does not include third-party tracking SDKs in the desktop app, and
+          never sells or shares user data.
+        </div>
+
+        <h2>1. Desktop App (macOS, Windows &amp; Linux)</h2>
+        <p>
+          The Space Wall desktop application runs locally on your computer and stores your settings
+          (rotation interval, selected displays, paused state, and cached wallpaper images) strictly
+          on your device.
+        </p>
+        <ul>
+          <li>
+            <strong>No accounts or personal data:</strong> Space Wall never asks for your name,
+            email, location, or files, and contains no analytics or advertising SDKs.
+          </li>
+          <li>
+            <strong>Wallpaper downloads:</strong> To refresh your wallpaper, the app fetches public
+            Hubble Space Telescope imagery directly from the official ESA/NASA Hubble archive
+            (<code>esahubble.org</code>).
+          </li>
+          <li>
+            <strong>Auto-update checks:</strong> When automatic updates are enabled, the app
+            periodically checks <code>spacewall.app/appcast.xml</code> (Sparkle on macOS) or
+            <code>spacewall.app/api/updater/*</code> (Tauri on Windows &amp; Linux) to see if a
+            newer version is available. That request logs an aggregate, daily-rotating anonymous
+            count (platform, CPU architecture, app version, and country code) without storing raw IP
+            addresses, hardware identifiers, or persistent user profiles.
+          </li>
+        </ul>
+
+        <h2>2. Website (spacewall.app)</h2>
+        <p>
+          To understand download volume and site performance without exposing visitors to
+          third-party ad trackers, <code>spacewall.app</code> uses a lightweight, first-party
+          analytics endpoint (<code>/api/pulse</code>) backed by PostHog US in anonymous mode:
+        </p>
+        <ul>
+          <li>
+            <strong>What is collected:</strong> Basic pageviews, referrer domain, download button
+            clicks (platform and installer format), browser/OS family, and country-level region from
+            Cloudflare edge headers.
+          </li>
+          <li>
+            <strong>What is not collected:</strong> No third-party browser tracking SDKs, no
+            cross-site tracking, no session recordings, no personal profiles
+            (<code>$process_person_profile: false</code>), and no raw IP storage in analytics
+            events.
+          </li>
+          <li>
+            <strong>Cookies:</strong> The website sets minimal first-party <code>HttpOnly</code>
+            cookies solely to group anonymous pageviews and download clicks within a session.
+          </li>
+        </ul>
+
+        <h2>3. Distribution &amp; Code Signing</h2>
+        <p>
+          Official installers are hosted on Cloudflare R2 and served from
+          <code>spacewall.app/download/*</code>. macOS releases are signed with an Apple Developer
+          ID certificate (Yuvraj Singh Jadon) and notarized by Apple.
+        </p>
+
+        <h2>4. Data Sharing &amp; Retention</h2>
+        <p>
+          Space Wall does not sell, rent, or share data with advertisers or data brokers.
+          Infrastructure providers are limited to Cloudflare (hosting, edge delivery, and R2 file
+          storage) and PostHog US (aggregate anonymous product analytics).
+        </p>
+
+        <h2>5. Contact</h2>
+        <p>
+          Space Wall is developed and maintained by <strong>Yuvraj Singh Jadon</strong>. If you have
+          any privacy questions or requests, email
+          <a href="mailto:yuvraj@ceisium.com">yuvraj@ceisium.com</a> or visit
+          <a href="https://yuvraj.tech" rel="noopener noreferrer">yuvraj.tech</a>.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>
