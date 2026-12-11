@@ -353,21 +353,40 @@ async function readChecksums(env: Env, version: string): Promise<Record<string, 
   }
 }
 
+function versionForSpec(spec: ReleaseSpec, env: Env, defaultVersion: string): string {
+  if (spec.platform === "macos" && env.MACOS_APP_VERSION) {
+    return env.MACOS_APP_VERSION;
+  }
+  return defaultVersion;
+}
+
 async function handleReleasesManifest(env: Env, version: string): Promise<Response> {
-  const checksums = await readChecksums(env, version);
+  const uniqueVersions = Array.from(
+    new Set(RELEASE_SPECS.map((spec) => versionForSpec(spec, env, version)))
+  );
+  const checksumsByVersion = new Map<string, Record<string, string>>();
+  await Promise.all(
+    uniqueVersions.map(async (v) => {
+      checksumsByVersion.set(v, await readChecksums(env, v));
+    })
+  );
+
   const entries = await Promise.all(
     RELEASE_SPECS.map(async (spec) => {
-      const key = spec.objectKey(version);
+      const releaseVersion = versionForSpec(spec, env, version);
+      const checksums = checksumsByVersion.get(releaseVersion) ?? {};
+      const key = spec.objectKey(releaseVersion);
       try {
         const head = await env.RELEASES.head(key);
         const tag = head?.httpEtag?.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10);
         return {
           id: spec.id,
           platform: spec.platform,
+          version: releaseVersion,
           label: spec.label,
           format: spec.format,
           arch: spec.arch,
-          filename: spec.filename(version),
+          filename: spec.filename(releaseVersion),
           url: tag ? `/download/${spec.id}?v=${tag}` : `/download/${spec.id}`,
           available: head !== null,
           sizeBytes: head?.size ?? null,
@@ -384,10 +403,11 @@ async function handleReleasesManifest(env: Env, version: string): Promise<Respon
         return {
           id: spec.id,
           platform: spec.platform,
+          version: releaseVersion,
           label: spec.label,
           format: spec.format,
           arch: spec.arch,
-          filename: spec.filename(version),
+          filename: spec.filename(releaseVersion),
           url: `/download/${spec.id}`,
           available: false,
           sizeBytes: null,
@@ -400,7 +420,7 @@ async function handleReleasesManifest(env: Env, version: string): Promise<Respon
   return new Response(
     JSON.stringify({
       app: "Space Wall",
-      version,
+      version: env.MACOS_APP_VERSION || version,
       releases: entries,
     }),
     {
@@ -433,8 +453,9 @@ async function handleDownload(
     return new Response("Unknown download target", { status: 404 });
   }
 
-  const key = spec.objectKey(version);
-  const filename = spec.filename(version);
+  const releaseVersion = versionForSpec(spec, env, version);
+  const key = spec.objectKey(releaseVersion);
+  const filename = spec.filename(releaseVersion);
 
   if (request.method === "HEAD") {
     const head = await env.RELEASES.head(key);
@@ -467,7 +488,7 @@ async function handleDownload(
     release_id: spec.id,
     platform: spec.platform,
     format: spec.format,
-    version,
+    version: releaseVersion,
     country: getRequestCountry(request),
   });
 
@@ -617,7 +638,7 @@ async function handleSparkleAppcast(
   const ua = request.headers.get("user-agent") || "";
   const versionMatch = /Space\s*Wall\/([^\s/]+)/i.exec(ua);
   const currentVersion = versionMatch?.[1] ?? null;
-  const latestVersion = env.APP_VERSION || "1.1.0";
+  const latestVersion = env.MACOS_APP_VERSION || env.APP_VERSION || "1.1.1";
   const updateAvailable = currentVersion ? compareSemver(latestVersion, currentVersion) > 0 : null;
 
   capturePostHog(env, ctx, "updater_checked", computeAnonymousDistinctId(request), {

@@ -78,11 +78,11 @@ struct ContentView: View {
     }
 
     private var actionRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button {
                 store.requestNextWallpaper()
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     if store.isLoading {
                         ProgressView()
                             .controlSize(.small)
@@ -92,6 +92,7 @@ struct ContentView: View {
                             .font(.system(size: 12.5, weight: .medium))
                     }
                     Text(store.isLoading ? "Fetching…" : "Next Wallpaper")
+                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -101,10 +102,11 @@ struct ContentView: View {
             Button {
                 openWindow(id: "favorites")
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: "heart")
                         .font(.system(size: 12, weight: .medium))
                     Text("Favorites")
+                        .lineLimit(1)
                     if !store.favorites.isEmpty {
                         Text("\(store.favorites.count)")
                             .monospacedDigit()
@@ -113,6 +115,7 @@ struct ContentView: View {
                 }
             }
             .buttonStyle(CeisiumSecondaryButtonStyle())
+            .fixedSize(horizontal: true, vertical: false)
             .help("Open your saved wallpapers (⇧⌘F)")
 
             if store.settings.frequency != .manual {
@@ -123,8 +126,10 @@ struct ContentView: View {
                         store.settings.isPaused ? "Resume" : "Pause",
                         systemImage: store.settings.isPaused ? "play.fill" : "pause.fill"
                     )
+                    .lineLimit(1)
                 }
                 .buttonStyle(CeisiumSecondaryButtonStyle())
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
     }

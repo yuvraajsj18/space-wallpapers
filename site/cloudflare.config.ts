@@ -29,6 +29,7 @@ export default defineConfig({
 		],
 		env: {
 			APP_VERSION: bindings.text("1.1.0"),
+			MACOS_APP_VERSION: bindings.text("1.1.1"),
 			CANONICAL_ORIGIN: bindings.text("https://spacewall.app"),
 			RELEASES: bindings.r2({
 				name: "spacewall-releases",

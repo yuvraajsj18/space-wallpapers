@@ -155,34 +155,34 @@ private struct FavoriteTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                ThumbnailImage(url: fileURL, maxPixelSize: 640)
-                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
-                    .clipped()
-
-                if isCurrent {
-                    Text("On desktop")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(CeisiumTheme.primaryForeground)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.black.opacity(0.62)))
-                        .padding(8)
+            ThumbnailImage(url: fileURL, maxPixelSize: 640)
+                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                .overlay(alignment: .topLeading) {
+                    if isCurrent {
+                        Text("On desktop")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(CeisiumTheme.primaryForeground)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.black.opacity(0.62)))
+                            .padding(8)
+                    }
                 }
-
-                if isHovering && !isCurrent {
-                    Color.black.opacity(0.35)
-                        .overlay {
-                            Button(action: onApply) {
-                                Label("Set as Wallpaper", systemImage: "photo.on.rectangle")
+                .overlay {
+                    if isHovering && !isCurrent {
+                        Color.black.opacity(0.35)
+                            .overlay {
+                                Button(action: onApply) {
+                                    Label("Set as Wallpaper", systemImage: "photo.on.rectangle")
+                                }
+                                .buttonStyle(CeisiumPrimaryButtonStyle())
                             }
-                            .buttonStyle(CeisiumPrimaryButtonStyle())
-                        }
-                        .transition(.opacity)
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { if !isCurrent { onApply() } }
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { if !isCurrent { onApply() } }
 
             HStack(alignment: .center, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -288,19 +288,21 @@ struct ThumbnailImage: View {
     @State private var image: NSImage?
 
     var body: some View {
-        ZStack {
-            CeisiumTheme.secondary
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } else {
-                ProgressView().controlSize(.small)
+        CeisiumTheme.secondary
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
             }
-        }
-        .task(id: url) {
-            image = await ThumbnailCache.shared.thumbnail(for: url, maxPixelSize: maxPixelSize)
-        }
+            .clipped()
+            .task(id: url) {
+                image = await ThumbnailCache.shared.thumbnail(for: url, maxPixelSize: maxPixelSize)
+            }
     }
 }
 

@@ -4,7 +4,8 @@
 interface __BaseEnv_Env {
 	RELEASES: R2Bucket;
 	ASSETS: Fetcher;
-	APP_VERSION: "1.0.0";
+	APP_VERSION: string;
+	MACOS_APP_VERSION?: string;
 	CANONICAL_ORIGIN: "https://spacewall.app";
 	POSTHOG_PROJECT_TOKEN?: string;
 }

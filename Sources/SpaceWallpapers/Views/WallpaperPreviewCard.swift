@@ -14,61 +14,54 @@ struct WallpaperPreviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                CeisiumTheme.secondary
-
-                if let loadedPreview {
-                    Image(nsImage: loadedPreview)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                } else if isLoading {
-                    VStack(spacing: 10) {
-                        ProgressView()
-                            .controlSize(.regular)
-                            .tint(CeisiumTheme.primary)
-                        Text("Fetching Hubble image…")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(CeisiumTheme.mutedForeground)
-                    }
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 24, weight: .light))
-                            .foregroundStyle(CeisiumTheme.primary)
-                        Text("No wallpaper applied yet")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(CeisiumTheme.mutedForeground)
-                    }
-                }
-
-                if isLoading && loadedPreview != nil {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            HStack(spacing: 6) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(CeisiumTheme.primaryForeground)
-                                Text("Updating")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(CeisiumTheme.primaryForeground)
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule()
-                                    .fill(Color.black.opacity(0.62))
-                            )
-                            .padding(10)
+            CeisiumTheme.secondary
+                .frame(maxWidth: .infinity)
+                .frame(height: 218)
+                .overlay {
+                    if let loadedPreview {
+                        Image(nsImage: loadedPreview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else if isLoading {
+                        VStack(spacing: 10) {
+                            ProgressView()
+                                .controlSize(.regular)
+                                .tint(CeisiumTheme.primary)
+                            Text("Fetching Hubble image…")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(CeisiumTheme.mutedForeground)
                         }
-                        Spacer()
+                    } else {
+                        VStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 24, weight: .light))
+                                .foregroundStyle(CeisiumTheme.primary)
+                            Text("No wallpaper applied yet")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(CeisiumTheme.mutedForeground)
+                        }
                     }
                 }
-            }
-            .frame(height: 218)
-            .clipped()
+                .overlay(alignment: .topTrailing) {
+                    if isLoading && loadedPreview != nil {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(CeisiumTheme.primaryForeground)
+                            Text("Updating")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(CeisiumTheme.primaryForeground)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.62))
+                        )
+                        .padding(10)
+                    }
+                }
+                .clipped()
 
             Divider()
                 .overlay(CeisiumTheme.border)
