@@ -12,6 +12,7 @@ A minimal desktop app that sets real high-resolution Hubble Space Telescope phot
 - Apply to all displays or the primary display, plus automatic macOS Spaces synchronization.
 - Quiet menu bar / system tray companion so wallpaper rotation continues in the background after closing the window.
 - Share the current wallpaper or a favorite. macOS shares the full-resolution file. Windows and Linux share the ESA/Hubble photo page or copy its link when system sharing is unavailable.
+- **Post on X** opens an editable draft with a link to the selected photo on Space Wall. Visitors can download the app or share the photo again. The website uses the `wallpaper` campaign tag to measure visits from X and records `x_post_clicked` when someone opens a draft on the site. It cannot tell whether they publish.
 - Adaptive light and dark theme matching the Ceisium warm copper/parchment/obsidian palette.
 
 ## macOS (Native Swift App)

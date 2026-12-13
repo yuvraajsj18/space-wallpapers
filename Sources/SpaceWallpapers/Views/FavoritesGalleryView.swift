@@ -184,7 +184,7 @@ private struct FavoriteTile: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { if !isCurrent { onApply() } }
 
-            HStack(alignment: .center, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(favorite.image.title)
                         .font(.system(size: 12, weight: .medium))
@@ -197,21 +197,24 @@ private struct FavoriteTile: View {
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                WallpaperShareLink(image: favorite.image, fileURL: fileURL)
-                    .buttonStyle(CardIconStyle())
-                CardIconButton(
-                    systemImage: "arrow.down.to.line",
-                    tint: CeisiumTheme.mutedForeground,
-                    help: "Download full resolution",
-                    action: onDownload
-                )
-                CardIconButton(
-                    systemImage: "heart.slash",
-                    tint: CeisiumTheme.mutedForeground,
-                    help: "Remove from Favorites",
-                    action: onRemove
-                )
+                HStack(spacing: 2) {
+                    PostOnXLink(image: favorite.image)
+                    Spacer(minLength: 4)
+                    WallpaperShareLink(image: favorite.image, fileURL: fileURL)
+                        .buttonStyle(CardIconStyle())
+                    CardIconButton(
+                        systemImage: "arrow.down.to.line",
+                        tint: CeisiumTheme.mutedForeground,
+                        help: "Download full resolution",
+                        action: onDownload
+                    )
+                    CardIconButton(
+                        systemImage: "heart.slash",
+                        tint: CeisiumTheme.mutedForeground,
+                        help: "Remove from Favorites",
+                        action: onRemove
+                    )
+                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -228,6 +231,7 @@ private struct FavoriteTile: View {
         .contextMenu {
             Button("Set as Wallpaper", action: onApply).disabled(isCurrent)
             WallpaperShareLink(image: favorite.image, fileURL: fileURL)
+            PostOnXLink(image: favorite.image)
             Button("Download", action: onDownload)
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([fileURL])

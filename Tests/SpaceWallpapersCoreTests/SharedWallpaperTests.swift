@@ -6,6 +6,30 @@ import UniformTypeIdentifiers
 
 @Suite("Sharing wallpapers")
 struct SharedWallpaperTests {
+    @Test("X drafts preserve punctuation and link to the selected public wallpaper")
+    func postOnX() throws {
+        func draft(_ id: String, title: String) -> URL? {
+            HubbleImage(
+                id: id, title: title, credit: "ESA/Hubble", dateCaptured: nil,
+                imageURL: URL(fileURLWithPath: "/private/wallpaper.jpg"),
+                detailsURL: URL(string: "https://esahubble.org/")!
+            ).xPostURL
+        }
+        let name = "M51 + NGC 5195 & stars #1 — 50% brighter?"
+        let url = try #require(draft("heic0506a", title: name))
+        #expect(url.absoluteString.hasPrefix("https://x.com/intent/tweet?"))
+        #expect(!url.absoluteString.contains("private"))
+        #expect(!url.absoluteString.contains("+"))
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.count == 2)
+        #expect(items.first { $0.name == "text" }?.value?.contains(name) == true)
+        #expect(items.first { $0.name == "url" }?.value ==
+            "https://spacewall.app/w/heic0506a?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=desktop")
+        #expect(draft("../bad?url=other", title: name) == nil)
+        let longTitle = try #require(draft("abc", title: String(repeating: "z", count: 300)))
+        #expect(!longTitle.absoluteString.contains("zzzz"))
+    }
+
     @Test("Exports only the selected image in its original format", arguments: ["jpg", "png", "webp"])
     func shareImage(ext: String) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

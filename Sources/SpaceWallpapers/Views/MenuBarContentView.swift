@@ -40,6 +40,7 @@ struct MenuBarContentView: View {
             }
 
             WallpaperShareLink(image: image, fileURL: fileURL)
+            PostOnXLink(image: image)
 
             Button("Download Wallpaper") {
                 if let url = store.downloadCurrentWallpaper() {

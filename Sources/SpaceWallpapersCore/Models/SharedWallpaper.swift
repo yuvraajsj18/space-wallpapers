@@ -29,3 +29,21 @@ public struct SharedWallpaper: Transferable {
         .suggestedFileName { $0.fileName }
     }
 }
+
+extension HubbleImage {
+    /// Only public archive metadata goes to the composer. The user decides whether to post.
+    public var xPostURL: URL? {
+        guard id.wholeMatch(of: /[A-Za-z0-9_-]{1,48}/) != nil else { return nil }
+        let link = "https://spacewall.app/w/\(id)?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=desktop"
+        let name = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let heading = (1...90).contains(name.unicodeScalars.count) ? "“\(name)”\n\n" : ""
+        var composer = URLComponents(string: "https://x.com/intent/tweet")!
+        composer.queryItems = [
+            URLQueryItem(name: "text", value: heading + "A Hubble wallpaper from Space Wall 🔭"),
+            URLQueryItem(name: "url", value: link)
+        ]
+        // Form-style query parsers treat a literal plus as a space.
+        composer.percentEncodedQuery = composer.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return composer.url
+    }
+}

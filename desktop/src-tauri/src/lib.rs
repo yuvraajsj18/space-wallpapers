@@ -183,8 +183,7 @@ fn file_name_of(path: &std::path::Path) -> String {
 #[tauri::command]
 fn open_external_link(url: String) -> Result<(), String> {
     if url.starts_with("https://") {
-        wallpaper::open_external_url(&url);
-        Ok(())
+        wallpaper::open_external_url(&url)
     } else {
         Err("Only HTTPS links are allowed".to_string())
     }

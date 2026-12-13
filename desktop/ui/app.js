@@ -160,7 +160,34 @@ function shareButton(getImage) {
   });
 }
 
-els.downloadBtn.before(shareButton(() => latestState?.currentImage));
+function postOnXButton(getImage) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "text-link post-on-x";
+  button.textContent = "Post on X";
+  button.title = "Open an editable post on X";
+  button.addEventListener("click", async () => {
+    const image = getImage();
+    if (!image?.id || !/^[a-z0-9_-]{1,48}$/i.test(image.id)) {
+      showToast("Wallpaper link unavailable");
+      return;
+    }
+    const name = image.title.trim().replace(/\s+/g, " ");
+    const heading = name && [...name].length <= 90 ? `“${name}”\n\n` : "";
+    const composer = new URL("https://x.com/intent/tweet");
+    composer.searchParams.set("text", heading + "A Hubble wallpaper from Space Wall 🔭");
+    composer.searchParams.set("url", `https://spacewall.app/w/${image.id}?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=desktop`);
+    try {
+      await invoke("open_external_link", { url: composer.href });
+    } catch {
+      showToast("Could not open X");
+    }
+  });
+  return button;
+}
+
+const currentImage = () => latestState?.currentImage;
+els.downloadBtn.before(postOnXButton(currentImage), shareButton(currentImage));
 
 async function shareWallpaper(image) {
   const data = { title: image.title, text: `Credit: ${image.credit}`, url: image.detailsUrl };
@@ -291,6 +318,7 @@ function renderGallery() {
 
     meta.append(
       copy,
+      postOnXButton(() => fav.image),
       shareButton(() => fav.image),
       iconButton("Download full resolution", DOWNLOAD_SVG, () => downloadFavorite(fav.id)),
       removeButton(fav),
@@ -469,7 +497,8 @@ els.displaySelect.addEventListener("change", async (e) => {
 
 els.openDetailsBtn.addEventListener("click", () => {
   if (latestState?.currentImage?.detailsUrl) {
-    invoke("open_external_link", { url: latestState.currentImage.detailsUrl });
+    invoke("open_external_link", { url: latestState.currentImage.detailsUrl })
+      .catch(() => showToast("Could not open ESA/Hubble"));
   }
 });
 

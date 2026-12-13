@@ -97,7 +97,7 @@ struct WallpaperPreviewCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .help(image.credit)
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 5) {
                         Link(destination: image.detailsURL) {
                             Label("ESA/Hubble", systemImage: "arrow.up.right")
                                 .font(.system(size: 11.5, weight: .medium))
@@ -116,9 +116,10 @@ struct WallpaperPreviewCard: View {
                             .buttonStyle(.plain)
                         }
 
-                        Spacer()
+                        Spacer(minLength: 0)
 
                         if let localFileURL {
+                            PostOnXLink(image: image)
                             WallpaperShareLink(image: image, fileURL: localFileURL)
                                 .buttonStyle(CardIconStyle())
                             if let onDownload {
@@ -183,6 +184,21 @@ struct WallpaperPreviewCard: View {
 
         if !Task.isCancelled {
             loadedPreview = image
+        }
+    }
+}
+
+struct PostOnXLink: View {
+    let image: HubbleImage
+
+    var body: some View {
+        if let url = image.xPostURL {
+            Link("Post on X", destination: url)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(CeisiumTheme.link)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Open an editable post on X")
         }
     }
 }

@@ -24,6 +24,16 @@
     } catch {
       // ignore Intl errors
     }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
+        const val = params.get(key);
+        if (val) props[key] = val;
+      }
+    } catch {
+      // ignore query parse errors
+    }
+
     return props;
   }
 
@@ -78,16 +88,6 @@
     if (!props.$referring_domain) {
       props.$referring_domain = "$direct";
     }
-    try {
-      const params = new URLSearchParams(window.location.search);
-      for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
-        const val = params.get(key);
-        if (val) props[key] = val;
-      }
-    } catch {
-      // ignore query parse errors
-    }
-
     dispatchPulse("$pageview", props, "regular");
 
     const sendPageleave = () => {
@@ -198,6 +198,15 @@
     },
   ];
 
+  // Start with the shared image, including photos outside the built-in set.
+  const shared = document.body.dataset.wallpaper;
+  if (shared) {
+    const photo = JSON.parse(decodeURIComponent(shared));
+    const index = INITIAL_WALLPAPERS.findIndex((item) => item.id === photo.id);
+    if (index >= 0) INITIAL_WALLPAPERS.splice(index, 1);
+    INITIAL_WALLPAPERS.unshift(photo);
+  }
+
   const state = {
     pool: [...INITIAL_WALLPAPERS],
     seenIds: new Set(INITIAL_WALLPAPERS.map((w) => w.id)),
@@ -288,6 +297,10 @@
   const creditRow = document.getElementById("creditRow");
   const detailsLink = document.getElementById("detailsLink");
   const fullImageLink = document.getElementById("fullImageLink");
+  const postOnX = document.getElementById("postOnX");
+  postOnX?.addEventListener("click", () => {
+    track("x_post_clicked", { image_id: state.pool[state.index].id });
+  });
   const statusText = document.getElementById("statusText");
   const nextBtn = document.getElementById("nextBtn");
   const nextSpinner = document.getElementById("nextSpinner");
@@ -310,6 +323,14 @@
     if (creditRow) creditRow.textContent = `Credit: ${item.credit}`;
     if (detailsLink) detailsLink.href = item.detailsUrl;
     if (fullImageLink) fullImageLink.href = item.fullUrl;
+    if (!postOnX) return;
+    const name = item.title.trim().replace(/\s+/g, " ");
+    const heading = name && [...name].length <= 90 ? `“${name}”\n\n` : "";
+    const composer = new URL("https://x.com/intent/tweet");
+    composer.searchParams.set("text", heading + "A Hubble wallpaper from Space Wall 🔭");
+    composer.searchParams.set("url", `https://spacewall.app/w/${item.id}?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=web`);
+    postOnX.href = composer.href;
+    postOnX.hidden = false;
   }
 
   function setLoadingUi(loading) {

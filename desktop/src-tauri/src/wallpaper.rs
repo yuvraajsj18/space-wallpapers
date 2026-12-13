@@ -233,20 +233,36 @@ pub fn reveal_file_in_manager(file_path: &Path) {
     }
 }
 
-pub fn open_external_url(url: &str) {
+pub fn open_external_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .spawn();
+        // Pass the complete URL directly to the browser. cmd interprets & and % in query strings.
+        use windows::core::{w, HSTRING, PCWSTR};
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                &HSTRING::from(url),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize <= 32 {
+            return Err("Could not open the browser".into());
+        }
+        Ok(())
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     {
-        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg(url).spawn();
+        let command = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        std::process::Command::new(command)
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 }
 

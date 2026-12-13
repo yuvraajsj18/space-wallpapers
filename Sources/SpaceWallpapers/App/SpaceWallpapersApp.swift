@@ -97,6 +97,7 @@ struct SpaceWallpapersApp: App {
 
                 if let image = appDelegate.store.currentImage, let fileURL = appDelegate.store.currentLocalFileURL {
                     WallpaperShareLink(image: image, fileURL: fileURL)
+                    PostOnXLink(image: image)
                 }
 
                 Button("Download Wallpaper") {

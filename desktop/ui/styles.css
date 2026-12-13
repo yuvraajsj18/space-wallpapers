@@ -168,7 +168,7 @@ body {
 .meta-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   padding-top: 2px;
 }
 
@@ -576,14 +576,19 @@ body {
 
 .fav-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 6px 4px 6px 9px;
 }
 
 .fav-copy {
-  flex: 1;
+  flex: 0 0 100%;
   min-width: 0;
+}
+
+.fav-meta .post-on-x {
+  margin-right: auto;
 }
 
 .fav-title {

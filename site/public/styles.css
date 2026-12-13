@@ -431,8 +431,13 @@ body {
 .meta-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   padding-top: 2px;
+}
+
+#postOnX {
+  margin-left: auto;
 }
 
 .text-link {

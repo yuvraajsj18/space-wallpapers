@@ -5,6 +5,7 @@
       "name": "spacewall-site",
       "devDependencies": {
         "cf": "^1.0.0-rc.5",
+        "miniflare": "5.20261123.1-beta",
         "typescript": "^5.8.0",
         "wrangler": "^4.0.0",
       },

@@ -83,6 +83,7 @@ const PULSE_EVENTS = new Set([
   "downloads_sheet_opened",
   "download_clicked",
   "preview_wallpaper_cycled",
+  "x_post_clicked",
   "preview_setting_changed",
 ]);
 const PULSE_SERVER_OWNED = new Set([
@@ -140,7 +141,7 @@ const EXCLUDED_KEYWORDS = [
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const version = env.APP_VERSION || "1.2.0";
+    const version = env.APP_VERSION || "1.3.0";
     const canonicalOrigin = env.CANONICAL_ORIGIN || "https://spacewall.app";
 
     // Permanent 301 redirect from space.yuvraj.tech and www.spacewall.app -> https://spacewall.app
@@ -163,6 +164,16 @@ export default {
     // First-party browser analytics collector (no PostHog SDK or token exposed to browser)
     if (url.pathname === "/api/pulse") {
       return handlePulseRequest(request, env, ctx, version);
+    }
+
+    if (url.pathname.startsWith("/w/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      }
+      const id = /^\/w\/([a-z0-9_-]{1,48})\/?$/i.exec(url.pathname)?.[1];
+      if (!id) return new Response("Wallpaper not found", { status: 404 });
+      const page = await sharedWallpaperPage(env, canonicalOrigin, id);
+      return request.method === "HEAD" ? new Response(null, page) : page;
     }
 
     // Release metadata API (reads real sizes & checksums from R2)
@@ -217,6 +228,69 @@ export default {
     });
   },
 } satisfies ExportedHandler<Env>;
+
+// Serve the same wallpaper to visitors and link crawlers, even without JavaScript.
+async function sharedWallpaperPage(env: Env, origin: string, id: string): Promise<Response> {
+  const detailsUrl = `https://esahubble.org/images/${id}/`;
+  const cdn = (variant: string) => `https://cdn.esahubble.org/archives/images/${variant}/${id}.jpg`;
+  const [page, detail] = await Promise.all([
+    env.ASSETS.fetch(new URL("/", origin)),
+    fetch(detailsUrl, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(3500),
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    }).catch(() => null),
+  ]);
+  if (!page.ok) return page;
+  if (detail?.status === 404) return new Response("Wallpaper not found", { status: 404 });
+
+  // A temporary archive outage should not send visitors to a different photo.
+  const html = detail?.ok ? await detail.text().catch(() => "") : "";
+  const plainText = (s = "") => decodeJsString(s.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
+  const title = plainText(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]) || `Hubble wallpaper · ${id}`;
+  const credit = plainText(/<div class="credit">([\s\S]*?)<\/div>/i.exec(html)?.[1]) || "ESA/Hubble & NASA";
+  const size = /Size:\s*<\/th>\s*<td>(\d+)\s*x\s*(\d+)/i.exec(html);
+  const width = Number(size?.[1] || 0);
+  const height = Number(size?.[2] || 0);
+  const year = inferYearFromId(id);
+  const src = cdn(html.includes(cdn("wallpaper5")) ? "wallpaper5" : "screen");
+  const fullUrl = html.includes(cdn("large")) ? cdn("large") : detailsUrl;
+  const item: ArchiveWallpaper = { id, title, credit, year, width, height, src, fullUrl, detailsUrl };
+  const meta = [year, width && height ? `${width} × ${height}` : null].filter(Boolean).join(" · ");
+  const cardTitle = `${title} · Space Wall`;
+  const cardUrl = `${origin}/w/${id}`;
+  const attr = (name: string, value: string) => ({
+    element(e: Element) { e.setAttribute(name, value); },
+  });
+  const text = (value: string) => ({
+    element(e: Element) { e.setInnerContent(value); },
+  });
+  const photo = {
+    element(e: Element) { e.setAttribute("src", src).setAttribute("alt", title); },
+  };
+  const result = new HTMLRewriter()
+    .on("title", text(cardTitle))
+    .on('meta[property="og:title"]', attr("content", cardTitle))
+    .on('meta[property="og:url"]', attr("content", cardUrl))
+    .on('meta[property="og:image"]', attr("content", src))
+    .on('meta[name="twitter:image"]', attr("content", src))
+    .on('meta[name="twitter:image:alt"]', attr("content", title))
+    .on('link[rel="preload"][as="image"]', attr("href", src))
+    .on("body", attr("data-wallpaper", encodeURIComponent(JSON.stringify(item))))
+    .on("#bgLayerA", photo)
+    .on("#previewImg", photo)
+    .on("#imageTitle", text(title))
+    .on("#creditRow", text(`Credit: ${credit}`))
+    .on("#metaRow", text(meta))
+    .on("#detailsLink", attr("href", detailsUrl))
+    .on("#fullImageLink", attr("href", fullUrl))
+    .transform(page);
+  result.headers.delete("ETag");
+  result.headers.set("Cache-Control", html ? "public, max-age=3600" : "no-store");
+  result.headers.set("X-Content-Type-Options", "nosniff");
+  result.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return result;
+}
 
 async function handleWallpapersFeed(page: number): Promise<Response> {
   const archiveUrl = `https://esahubble.org/images/archive/wallpapers/page/${page}/`;
@@ -638,7 +712,7 @@ async function handleSparkleAppcast(
   const ua = request.headers.get("user-agent") || "";
   const versionMatch = /Space\s*Wall\/([^\s/]+)/i.exec(ua);
   const currentVersion = versionMatch?.[1] ?? null;
-  const latestVersion = env.MACOS_APP_VERSION || env.APP_VERSION || "1.2.0";
+  const latestVersion = env.MACOS_APP_VERSION || env.APP_VERSION || "1.3.0";
   const updateAvailable = currentVersion ? compareSemver(latestVersion, currentVersion) > 0 : null;
 
   capturePostHog(env, ctx, "updater_checked", computeAnonymousDistinctId(request), {
