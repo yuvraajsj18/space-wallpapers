@@ -29,6 +29,23 @@ Run tests (works with both full Xcode and Command Line Tools–only macOS instal
 ./script/test.sh
 ```
 
+### Mac releases
+
+Run these commands from any checkout on the release Mac. Replace `1.3.0` with the release version.
+
+```bash
+./script/package_macos.sh --check
+./script/package_macos.sh --release 1.3.0
+```
+
+The check selects the team’s Developer ID Application identity, checks the Sparkle public key, and asks Apple to verify access. It looks for `SpaceWallNotary` in the login keychain first. If the profile is missing there, it tries the default search used by earlier releases. Set `NOTARY_KEYCHAIN` to select a specific keychain without fallback. Use `NOTARY_PROFILE` for a different profile or `CODESIGN_IDENTITY` to choose between multiple valid certificates.
+
+If the profile is missing, run `./script/package_macos.sh --setup-notary` once under the macOS account that ships the app. Enter the Apple Developer email and an [app-specific password](https://support.apple.com/en-us/102654) at the prompts. Apple validates the credentials before saving them in Keychain. Run `--check` from a fresh shell to confirm access. For a network error, retry the check when Apple is reachable.
+
+The release command repeats the check, signs and notarizes the app and disk image, and verifies the Sparkle signature. It moves finished files into `dist/releases/` after the checks pass. The plain version argument alone is for local packaging. It skips notarization unless `NOTARY_PROFILE` is set.
+
+Run `./script/test_macos_notary.sh` to test the release checks with simulated credentials.
+
 ## Windows & Linux (Tauri v2 App in `desktop/`)
 
 Run Rust tests:

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.0.0}"
 APP_NAME="SpaceWallpapers"
 DISPLAY_NAME="Space Wall"
 BUNDLE_ID="com.yuvraj.SpaceWallpapers"
@@ -15,11 +14,28 @@ RELEASES_DIR="$DIST_DIR/releases"
 ICON_PNG="$ROOT_DIR/assets/icon.png"
 DMG_BG_TIFF="$ROOT_DIR/assets/dmg-background.tiff"
 
+SIGN_ID="${CODESIGN_IDENTITY:--}"
+SIGN_UPDATE_BIN="${SPARKLE_SIGN_UPDATE:-$HOME/.config/spacewall/sparkle-2.10.1/bin/sign_update}"
+MODE="${1:-}"
+if [[ "$MODE" == --* || -n "${NOTARY_PROFILE:-}" ]]; then
+  source "$ROOT_DIR/script/macos_notary.sh"
+  case "$MODE" in
+    --setup-notary) setup_notary; check_notary; exit 0 ;;
+    --check) check_release; exit 0 ;;
+    --release) shift ;;
+    --*) echo "Usage: $0 --check | --setup-notary | --release VERSION" >&2; exit 2 ;;
+  esac
+  if [[ $# != 1 || ! "$1" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    echo "Specify a release version, for example --release 1.3.0" >&2
+    exit 2
+  fi
+  check_release
+fi
+
+VERSION="${1:-1.0.0}"
 ARCH="$(uname -m)"
 DMG_NAME="SpaceWall-${VERSION}-macOS-${ARCH}.dmg"
-DMG_PATH="$RELEASES_DIR/$DMG_NAME"
 ZIP_NAME="SpaceWall-${VERSION}-macOS-${ARCH}.zip"
-ZIP_PATH="$RELEASES_DIR/$ZIP_NAME"
 
 if [[ ! -f "$ICON_PNG" ]]; then
   echo "error: missing required icon asset at $ICON_PNG" >&2
@@ -41,6 +57,10 @@ cleanup() {
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
+
+# Keep incomplete packages out of the directory used by publish_releases.sh.
+DMG_PATH="$WORK_DIR/$DMG_NAME"
+ZIP_PATH="$WORK_DIR/$ZIP_NAME"
 
 APP_BUNDLE="$WORK_DIR/$DISPLAY_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
@@ -122,7 +142,6 @@ cat >"$INFO_PLIST" <<PLIST
 </plist>
 PLIST
 
-SIGN_ID="${CODESIGN_IDENTITY:--}"
 SIGN_ARGS=(--force --sign "$SIGN_ID")
 if [[ "$SIGN_ID" != "-" ]]; then
   SIGN_ARGS+=(--options runtime --timestamp)
@@ -143,24 +162,22 @@ done
 codesign "${SIGN_ARGS[@]}" "$APP_BUNDLE"
 codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
 
-NOTARY_PROFILE="${NOTARY_PROFILE:-}"
-if [[ -n "$NOTARY_PROFILE" && "$SIGN_ID" != "-" ]]; then
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
   echo "Submitting $DISPLAY_NAME.app for Apple notarization (profile: $NOTARY_PROFILE)..."
   NOTARY_APP_ZIP="$WORK_DIR/notary-app.zip"
   ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$NOTARY_APP_ZIP"
-  xcrun notarytool submit "$NOTARY_APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  submit_notary "$NOTARY_APP_ZIP"
   xcrun stapler staple "$APP_BUNDLE"
   xcrun stapler validate "$APP_BUNDLE"
   rm -f "$NOTARY_APP_ZIP"
 fi
 
 # Create Sparkle auto-update archive (.zip) from signed (and stapled) app bundle and sign with EdDSA key
-rm -f "$ZIP_PATH" "$ZIP_PATH.ed25519"
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
-SIGN_UPDATE_BIN="${SPARKLE_SIGN_UPDATE:-$HOME/.config/spacewall/sparkle-2.10.1/bin/sign_update}"
 if [[ -x "$SIGN_UPDATE_BIN" ]]; then
   "$SIGN_UPDATE_BIN" -p "$ZIP_PATH" > "$ZIP_PATH.ed25519"
-  echo "Signed Sparkle update archive: $ZIP_PATH ($(du -h "$ZIP_PATH" | awk '{print $1}'))"
+  "$SIGN_UPDATE_BIN" --verify "$ZIP_PATH" "$(cat "$ZIP_PATH.ed25519")"
+  echo "Verified Sparkle update signature for $ZIP_NAME."
 fi
 
 # Detach any existing mounted "Space Wall" volume so volume name is clean
@@ -237,21 +254,27 @@ sync
 hdiutil detach "$MOUNT_POINT" -quiet
 MOUNT_POINT=""
 
-rm -f "$DMG_PATH"
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG_PATH" >/dev/null
 
 if [[ "$SIGN_ID" != "-" ]]; then
   codesign --force --sign "$SIGN_ID" --timestamp "$DMG_PATH"
   codesign --verify --verbose=2 "$DMG_PATH"
-  if [[ -n "$NOTARY_PROFILE" ]]; then
+  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
     echo "Submitting $DMG_NAME for Apple notarization (profile: $NOTARY_PROFILE)..."
-    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+    submit_notary "$DMG_PATH"
     xcrun stapler staple "$DMG_PATH"
     xcrun stapler validate "$DMG_PATH"
     spctl -a -t open --context context:primary-signature -vv "$DMG_PATH"
   fi
 fi
 
+mv "$DMG_PATH" "$ZIP_PATH" "$RELEASES_DIR/"
+if [[ -f "$ZIP_PATH.ed25519" ]]; then
+  mv "$ZIP_PATH.ed25519" "$RELEASES_DIR/"
+else
+  rm -f "$RELEASES_DIR/$ZIP_NAME.ed25519"
+fi
+DMG_PATH="$RELEASES_DIR/$DMG_NAME"
 shasum -a 256 "$DMG_PATH" > "$DMG_PATH.sha256"
 echo "Packaged: $DMG_PATH ($(du -h "$DMG_PATH" | awk '{print $1}'))"
 cat "$DMG_PATH.sha256"
