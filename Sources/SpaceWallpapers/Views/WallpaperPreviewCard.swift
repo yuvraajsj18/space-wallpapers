@@ -118,7 +118,9 @@ struct WallpaperPreviewCard: View {
 
                         Spacer()
 
-                        if localFileURL != nil {
+                        if let localFileURL {
+                            WallpaperShareLink(image: image, fileURL: localFileURL)
+                                .buttonStyle(CardIconStyle())
                             if let onDownload {
                                 CardIconButton(
                                     systemImage: "arrow.down.to.line",
@@ -185,30 +187,54 @@ struct WallpaperPreviewCard: View {
     }
 }
 
+struct WallpaperShareLink: View {
+    let image: HubbleImage
+    let fileURL: URL
+
+    var body: some View {
+        ShareLink(
+            item: SharedWallpaper(image: image, fileURL: fileURL),
+            subject: Text(image.title),
+            message: Text("Credit: \(image.credit)\n\(image.detailsURL.absoluteString)"),
+            preview: SharePreview(image.title)
+        ) {
+            Label("Share Wallpaper", systemImage: "square.and.arrow.up")
+        }
+        .help("Share full-resolution wallpaper")
+    }
+}
+
 struct CardIconButton: View {
     let systemImage: String
     let tint: Color
     let help: String
     let action: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(tint)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 28, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHovering ? CeisiumTheme.secondary : Color.clear)
-                )
-                .contentShape(Rectangle())
+            Label(help, systemImage: systemImage)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardIconStyle(tint: tint))
         .help(help)
-        .accessibilityLabel(help)
-        .onHover { isHovering = $0 }
+    }
+}
+
+struct CardIconStyle: ButtonStyle {
+    var tint = CeisiumTheme.mutedForeground
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(tint)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 28, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isHovering || configuration.isPressed ? CeisiumTheme.secondary : Color.clear)
+            )
+            .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
     }
 }

@@ -28,8 +28,8 @@ export default defineConfig({
 			"space.yuvraj.tech",
 		],
 		env: {
-			APP_VERSION: bindings.text("1.1.0"),
-			MACOS_APP_VERSION: bindings.text("1.1.1"),
+			APP_VERSION: bindings.text("1.2.0"),
+			MACOS_APP_VERSION: bindings.text("1.2.0"),
 			CANONICAL_ORIGIN: bindings.text("https://spacewall.app"),
 			RELEASES: bindings.r2({
 				name: "spacewall-releases",

@@ -11,6 +11,7 @@ A minimal desktop app that sets real high-resolution Hubble Space Telescope phot
 - Simple scheduling: Manual, 15 minutes, 30 minutes, 1 hour, 6 hours, or Daily.
 - Apply to all displays or the primary display, plus automatic macOS Spaces synchronization.
 - Quiet menu bar / system tray companion so wallpaper rotation continues in the background after closing the window.
+- Share the current wallpaper or a favorite. macOS shares the full-resolution file. Windows and Linux share the ESA/Hubble photo page or copy its link when system sharing is unavailable.
 - Adaptive light and dark theme matching the Ceisium warm copper/parchment/obsidian palette.
 
 ## macOS (Native Swift App)

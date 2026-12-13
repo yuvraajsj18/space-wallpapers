@@ -34,10 +34,12 @@ struct MenuBarContentView: View {
             }
         }
 
-        if store.currentLocalFileURL != nil {
+        if let image = store.currentImage, let fileURL = store.currentLocalFileURL {
             Button(store.isCurrentFavorite ? "Remove from Favorites" : "Save to Favorites") {
                 store.toggleCurrentFavorite()
             }
+
+            WallpaperShareLink(image: image, fileURL: fileURL)
 
             Button("Download Wallpaper") {
                 if let url = store.downloadCurrentWallpaper() {

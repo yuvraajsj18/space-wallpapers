@@ -644,6 +644,7 @@ body {
 
 .toast {
   position: fixed;
+  width: max-content;
   left: 50%;
   bottom: 16px;
   z-index: 20;

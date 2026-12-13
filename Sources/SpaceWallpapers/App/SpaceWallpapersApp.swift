@@ -95,6 +95,10 @@ struct SpaceWallpapersApp: App {
                 .keyboardShortcut("d", modifiers: .command)
                 .disabled(appDelegate.store.currentLocalFileURL == nil)
 
+                if let image = appDelegate.store.currentImage, let fileURL = appDelegate.store.currentLocalFileURL {
+                    WallpaperShareLink(image: image, fileURL: fileURL)
+                }
+
                 Button("Download Wallpaper") {
                     if let url = appDelegate.store.downloadCurrentWallpaper() {
                         NSWorkspace.shared.activateFileViewerSelecting([url])

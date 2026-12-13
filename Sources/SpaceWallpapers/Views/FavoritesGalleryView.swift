@@ -184,7 +184,7 @@ private struct FavoriteTile: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { if !isCurrent { onApply() } }
 
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: 2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(favorite.image.title)
                         .font(.system(size: 12, weight: .medium))
@@ -198,6 +198,8 @@ private struct FavoriteTile: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                WallpaperShareLink(image: favorite.image, fileURL: fileURL)
+                    .buttonStyle(CardIconStyle())
                 CardIconButton(
                     systemImage: "arrow.down.to.line",
                     tint: CeisiumTheme.mutedForeground,
@@ -225,6 +227,7 @@ private struct FavoriteTile: View {
         }
         .contextMenu {
             Button("Set as Wallpaper", action: onApply).disabled(isCurrent)
+            WallpaperShareLink(image: favorite.image, fileURL: fileURL)
             Button("Download", action: onDownload)
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([fileURL])

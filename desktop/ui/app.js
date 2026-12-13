@@ -143,6 +143,64 @@ function render(state) {
   }
 }
 
+// ---- Sharing -----------------------------------------------------------
+
+const SHARE_SVG =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V1.75M5 4.75l3-3 3 3M4.5 7H3v7h10V7h-1.5"/></svg>';
+
+function shareButton(getImage) {
+  const label = navigator.share ? "Share wallpaper link" : "Copy wallpaper link";
+  return iconButton(label, SHARE_SVG, () => {
+    const image = getImage();
+    if (!image?.detailsUrl?.startsWith("https://esahubble.org/images/")) {
+      showToast("Wallpaper link unavailable");
+      return;
+    }
+    shareWallpaper(image);
+  });
+}
+
+els.downloadBtn.before(shareButton(() => latestState?.currentImage));
+
+async function shareWallpaper(image) {
+  const data = { title: image.title, text: `Credit: ${image.credit}`, url: image.detailsUrl };
+  try {
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      await navigator.share(data);
+      return;
+    }
+  } catch (error) {
+    if (error.name === "AbortError" || error.name === "InvalidStateError") return;
+  }
+
+  const copied = await copyLink(data.url);
+  showToast(copied ? "Wallpaper link copied" : "Could not copy wallpaper link");
+}
+
+async function copyLink(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+    return true;
+  } catch {
+    // Some desktop webviews only support copying a selected text field.
+    const previous = document.activeElement;
+    const field = document.createElement("textarea");
+    field.value = url;
+    field.readOnly = true;
+    field.style.position = "fixed";
+    document.body.append(field);
+    field.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      field.remove();
+      previous?.focus({ preventScroll: true });
+    }
+  }
+}
+
 // ---- Favorites gallery -------------------------------------------------
 
 let favoritesCache = [];
@@ -233,6 +291,7 @@ function renderGallery() {
 
     meta.append(
       copy,
+      shareButton(() => fav.image),
       iconButton("Download full resolution", DOWNLOAD_SVG, () => downloadFavorite(fav.id)),
       removeButton(fav),
     );
@@ -318,19 +377,20 @@ function removeButton(fav) {
 async function downloadFavorite(id) {
   try {
     const name = await invoke("download_favorite", { id });
-    showDownloadToast(name);
+    showToast("Saved to Downloads", name);
   } catch (err) {
     showGalleryError(err);
   }
 }
 
-// ---- Download toast ----------------------------------------------------
+// ---- Notifications -----------------------------------------------------
 
 let toastTimer = null;
 
-function showDownloadToast(fileName) {
-  els.toastText.textContent = "Saved to Downloads";
+function showToast(message, fileName) {
+  els.toastText.textContent = message;
   els.toast.title = fileName || "";
+  els.toastAction.hidden = !fileName;
   els.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -357,7 +417,7 @@ els.downloadBtn.addEventListener("click", async () => {
   els.downloadBtn.disabled = true;
   try {
     const name = await invoke("download_current");
-    showDownloadToast(name);
+    showToast("Saved to Downloads", name);
   } catch (err) {
     els.errorText.textContent = typeof err === "string" ? err : "Download failed";
     els.errorBanner.hidden = false;
