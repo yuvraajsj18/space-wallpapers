@@ -591,15 +591,13 @@ import featured from "./wallpapers.js";
       if (!res.ok) return;
       const data = await res.json();
 
-      if (data.version) {
-        const sub = document.getElementById("sheetVersion");
-        if (sub) sub.textContent = `v${data.version} · Free · No account required`;
-      }
-
       const byId = new Map((data.releases || []).map((r) => [r.id, r]));
       releasesById = byId;
       const primarySpec = PRIMARY_BY_OS[detected] || PRIMARY_BY_OS.macos;
       const primaryRelease = byId.get(primarySpec.id);
+      const version = primaryRelease?.version || data.version;
+      const sub = document.getElementById("sheetVersion");
+      if (sub && version) sub.textContent = `v${version} · Free · No account required`;
       const primaryBtn = document.getElementById("primaryDownloadBtn");
       const primaryLabel = document.getElementById("primaryDownloadLabel");
       const primaryMeta = document.getElementById("primaryDownloadMeta");
