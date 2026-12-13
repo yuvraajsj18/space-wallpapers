@@ -22,8 +22,10 @@ test("shared wallpapers serve the same photo to crawlers and the interactive pre
   const worker = new Miniflare(convertV4MiniflareOptions({
     workers: [{
       name: "spacewall-test",
-      modules: true,
-      script,
+      modules: [
+        { type: "ESModule", path: "src/index.js", contents: script },
+        { type: "ESModule", path: "public/wallpapers.js", contents: read("../public/wallpapers.js") },
+      ],
       compatibilityDate: "2026-11-01",
       serviceBindings: {
         ASSETS: () => new Response(home, { headers: { "content-type": "text/html", etag: "home" } }),
@@ -37,6 +39,11 @@ test("shared wallpapers serve the same photo to crawlers and the interactive pre
   }));
   t.after(() => worker.dispose());
   const get = (path, method = "GET") => worker.dispatchFetch(origin + path, { method });
+  const featured = await get("/w/heic1501a");
+  assert.equal(featured.status, 200);
+  const page = await featured.text();
+  assert.match(page, /Pillars of Creation/);
+  assert.ok(page.includes('name="twitter:image" content="https://spacewall.app/previews/heic1501a.jpg"'));
   const response = await get("/w/heic2501a?utm_source=x");
   assert.equal(response.status, 200);
   assert.equal(response.headers.has("etag"), false);

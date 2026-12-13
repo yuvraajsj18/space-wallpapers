@@ -1,3 +1,5 @@
+import featured from "../public/wallpapers.js";
+
 interface ReleaseSpec {
   id: string;
   platform: "macos" | "windows" | "linux";
@@ -231,31 +233,15 @@ export default {
 
 // Serve the same wallpaper to visitors and link crawlers, even without JavaScript.
 async function sharedWallpaperPage(env: Env, origin: string, id: string): Promise<Response> {
-  const detailsUrl = `https://esahubble.org/images/${id}/`;
-  const cdn = (variant: string) => `https://cdn.esahubble.org/archives/images/${variant}/${id}.jpg`;
-  const [page, detail] = await Promise.all([
+  const local = featured.find((image) => image.id === id);
+  const [page, item] = await Promise.all([
     env.ASSETS.fetch(new URL("/", origin)),
-    fetch(detailsUrl, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(3500),
-      cf: { cacheTtl: 86400, cacheEverything: true },
-    }).catch(() => null),
+    local ? { ...local, src: new URL(local.src, origin).href } : archiveWallpaper(id),
   ]);
   if (!page.ok) return page;
-  if (detail?.status === 404) return new Response("Wallpaper not found", { status: 404 });
+  if (!item) return new Response("Wallpaper not found", { status: 404 });
 
-  // A temporary archive outage should not send visitors to a different photo.
-  const html = detail?.ok ? await detail.text().catch(() => "") : "";
-  const plainText = (s = "") => decodeJsString(s.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
-  const title = plainText(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]) || `Hubble wallpaper · ${id}`;
-  const credit = plainText(/<div class="credit">([\s\S]*?)<\/div>/i.exec(html)?.[1]) || "ESA/Hubble & NASA";
-  const size = /Size:\s*<\/th>\s*<td>(\d+)\s*x\s*(\d+)/i.exec(html);
-  const width = Number(size?.[1] || 0);
-  const height = Number(size?.[2] || 0);
-  const year = inferYearFromId(id);
-  const src = cdn(html.includes(cdn("wallpaper5")) ? "wallpaper5" : "screen");
-  const fullUrl = html.includes(cdn("large")) ? cdn("large") : detailsUrl;
-  const item: ArchiveWallpaper = { id, title, credit, year, width, height, src, fullUrl, detailsUrl };
+  const { title, credit, src, fullUrl, detailsUrl, width, height, year } = item;
   const meta = [year, width && height ? `${width} × ${height}` : null].filter(Boolean).join(" · ");
   const cardTitle = `${title} · Space Wall`;
   const cardUrl = `${origin}/w/${id}`;
@@ -286,10 +272,34 @@ async function sharedWallpaperPage(env: Env, origin: string, id: string): Promis
     .on("#fullImageLink", attr("href", fullUrl))
     .transform(page);
   result.headers.delete("ETag");
-  result.headers.set("Cache-Control", html ? "public, max-age=3600" : "no-store");
+  result.headers.set("Cache-Control", width && height ? "public, max-age=3600" : "no-store");
   result.headers.set("X-Content-Type-Options", "nosniff");
   result.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   return result;
+}
+
+async function archiveWallpaper(id: string): Promise<ArchiveWallpaper | null> {
+  const detailsUrl = `https://esahubble.org/images/${id}/`;
+  const cdn = (variant: string) => `https://cdn.esahubble.org/archives/images/${variant}/${id}.jpg`;
+  const detail = await fetch(detailsUrl, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(3500),
+    cf: { cacheTtl: 86400, cacheEverything: true },
+  }).catch(() => null);
+  if (detail?.status === 404) return null;
+
+  // A temporary archive outage should not send visitors to a different photo.
+  const html = detail?.ok ? await detail.text().catch(() => "") : "";
+  const plainText = (s = "") => decodeJsString(s.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
+  const title = plainText(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]) || `Hubble wallpaper · ${id}`;
+  const credit = plainText(/<div class="credit">([\s\S]*?)<\/div>/i.exec(html)?.[1]) || "ESA/Hubble & NASA";
+  const size = /Size:\s*<\/th>\s*<td>(\d+)\s*x\s*(\d+)/i.exec(html);
+  const width = Number(size?.[1] || 0);
+  const height = Number(size?.[2] || 0);
+  const year = inferYearFromId(id);
+  const src = cdn(html.includes(cdn("wallpaper5")) ? "wallpaper5" : "screen");
+  const fullUrl = html.includes(cdn("large")) ? cdn("large") : detailsUrl;
+  return { id, title, credit, year, width, height, src, fullUrl, detailsUrl };
 }
 
 async function handleWallpapersFeed(page: number): Promise<Response> {
