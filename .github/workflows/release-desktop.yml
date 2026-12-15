@@ -19,6 +19,9 @@ jobs:
             target: windows
 
     runs-on: ${{ matrix.platform }}
+    env:
+      # Zero keeps the repository default for tagged and manual release builds.
+      INSTALLER_RETENTION_DAYS: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +58,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: space-wallpapers-windows
+          retention-days: ${{ env.INSTALLER_RETENTION_DAYS }}
           path: |
             desktop/src-tauri/target/release/bundle/msi/*.msi
             desktop/src-tauri/target/release/bundle/msi/*.msi.sig
@@ -66,6 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: space-wallpapers-linux
+          retention-days: ${{ env.INSTALLER_RETENTION_DAYS }}
           path: |
             desktop/src-tauri/target/release/bundle/deb/*.deb
             desktop/src-tauri/target/release/bundle/appimage/*.AppImage
