@@ -74,6 +74,30 @@ struct ContentView: View {
             }
 
             Spacer()
+
+            Button {
+                openWindow(id: "search")
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11.5, weight: .medium))
+                    Text("Search")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(CeisiumTheme.foreground)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                        .fill(CeisiumTheme.secondary)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                        .strokeBorder(CeisiumTheme.controlBorder, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .help("Search Hubble wallpapers (⌘K)")
         }
     }
 

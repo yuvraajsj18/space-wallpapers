@@ -53,6 +53,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if store.handleDeepLink(url) {
+                NSApp.activate(ignoringOtherApps: true)
+                if let existing = NSApp.windows.first(where: { $0.title == "Space Wall" && $0.canBecomeKey }) {
+                    if existing.isMiniaturized {
+                        existing.deminiaturize(nil)
+                    }
+                    existing.makeKeyAndOrderFront(nil)
+                }
+                break
+            }
+        }
+    }
 }
 
 @main
@@ -63,6 +78,11 @@ struct SpaceWallpapersApp: App {
     var body: some Scene {
         WindowGroup("Space Wall", id: "main") {
             ContentView(store: appDelegate.store)
+                .onOpenURL { url in
+                    if appDelegate.store.handleDeepLink(url) {
+                        focusOrOpenMainWindow()
+                    }
+                }
         }
         .windowResizability(.contentSize)
         .commands {
@@ -74,6 +94,12 @@ struct SpaceWallpapersApp: App {
             }
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Wallpaper") {
+                Button("Search Wallpapers…") {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "search")
+                }
+                .keyboardShortcut("k", modifiers: .command)
+
                 Button("Next Wallpaper") {
                     appDelegate.store.requestNextWallpaper()
                 }
@@ -116,11 +142,21 @@ struct SpaceWallpapersApp: App {
         .defaultSize(width: 760, height: 560)
         .keyboardShortcut("f", modifiers: [.command, .shift])
 
+        Window("Search Wallpapers", id: "search") {
+            SearchWallpapersView(store: appDelegate.store)
+        }
+        .defaultSize(width: 780, height: 580)
+        .keyboardShortcut("k", modifiers: .command)
+
         MenuBarExtra("Space Wall", systemImage: "sparkles") {
             MenuBarContentView(
                 store: appDelegate.store,
                 updater: appDelegate.updater,
                 openMainWindow: { focusOrOpenMainWindow() },
+                openSearch: {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "search")
+                },
                 openFavorites: {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "favorites")

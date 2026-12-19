@@ -31,6 +31,7 @@ export default defineConfig({
 			APP_VERSION: bindings.text("1.3.0"),
 			MACOS_APP_VERSION: bindings.text("1.3.0"),
 			CANONICAL_ORIGIN: bindings.text("https://spacewall.app"),
+			CEISIUM_PROJECT_ID: bindings.text("prj_62f41d9a1c3147a5"),
 			RELEASES: bindings.r2({
 				name: "spacewall-releases",
 			}),

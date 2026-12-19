@@ -34,6 +34,8 @@ public protocol HubbleImageFetching: Sendable {
     func fetchCatalogPage(page: Int, targetDisplayAspect: Double) async throws -> [HubbleImage]
     /// Verifies image provenance (Observation-only, pure Hubble sources) and resolves full official credit & best download URLs.
     func verifyAndEnrichCandidate(_ candidate: HubbleImage) async throws -> HubbleImage
+    /// Resolves a specific ESA/Hubble archive ID (used by deep links `spacewall://w/<id>` and direct ID search).
+    func fetchWallpaperByID(_ id: String) async throws -> HubbleImage
     /// Streams the image to a temporary local file URL while enforcing the size limit during transfer. Caller removes the temp file.
     func downloadImageFile(from url: URL) async throws -> URL
 }
@@ -41,6 +43,10 @@ public protocol HubbleImageFetching: Sendable {
 public extension HubbleImageFetching {
     func verifyAndEnrichCandidate(_ candidate: HubbleImage) async throws -> HubbleImage {
         candidate
+    }
+
+    func fetchWallpaperByID(_ id: String) async throws -> HubbleImage {
+        throw HubbleAPIError.ineligibleImage("direct lookup unavailable for \(id)")
     }
 }
 
@@ -158,6 +164,29 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
 
         let html = String(decoding: data, as: UTF8.self)
         return try Self.parseImageDetail(html: html, for: candidate)
+    }
+
+    public func fetchWallpaperByID(_ id: String) async throws -> HubbleImage {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isSafeArchiveID(trimmed),
+              let detailsURL = URL(string: "https://esahubble.org/images/\(trimmed)/") else {
+            throw HubbleAPIError.invalidURL
+        }
+
+        var request = URLRequest(url: detailsURL)
+        request.timeoutInterval = 20
+        request.setValue("SpaceWallpapers/1.0 (macOS)", forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw HubbleAPIError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw HubbleAPIError.httpStatus(http.statusCode)
+        }
+
+        let html = String(decoding: data, as: UTF8.self)
+        return try Self.parseDirectImageDetail(html: html, id: trimmed, detailsURL: detailsURL)
     }
 
     public func downloadImageFile(from url: URL) async throws -> URL {
@@ -352,6 +381,91 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
             width: candidate.width,
             height: candidate.height
         )
+    }
+
+    public static func parseDirectImageDetail(html: String, id: String, detailsURL: URL) throws -> HubbleImage {
+        guard isSafeArchiveID(id) else {
+            throw HubbleAPIError.invalidURL
+        }
+
+        let title = extractHeadingTitle(from: html) ?? "Hubble wallpaper · \(id)"
+        let credit = extractCredit(from: html) ?? "ESA/Hubble & NASA"
+
+        let sizeText = extractInfoField("Size:", from: html) ?? ""
+        let (origWidth, origHeight) = extractDimensions(from: sizeText)
+        let isMegaMosaic = (origWidth ?? 0) > megaMosaicWidthThreshold
+
+        let selectedWidth: Int?
+        let selectedHeight: Int?
+        if isMegaMosaic, let w = origWidth, let h = origHeight, w > 0, h > 0 {
+            let scale = Double(publicationJPEGMaxEdge) / Double(max(w, h))
+            selectedWidth = Int((Double(w) * scale).rounded())
+            selectedHeight = Int((Double(h) * scale).rounded())
+        } else {
+            selectedWidth = origWidth
+            selectedHeight = origHeight
+        }
+
+        let variants = extractAvailableCDNVariants(from: html, id: id)
+        let cdn: (String) -> URL? = { variant in
+            URL(string: "https://cdn.esahubble.org/archives/images/\(variant)/\(id).jpg")
+        }
+
+        let primaryURL: URL
+        if !isMegaMosaic, variants.contains("large"), let url = cdn("large") {
+            primaryURL = url
+        } else if variants.contains("publicationjpg"), let url = cdn("publicationjpg") {
+            primaryURL = url
+        } else if variants.contains("wallpaper_uhd"), let url = cdn("wallpaper_uhd") {
+            primaryURL = url
+        } else if variants.contains("large"), let url = cdn("large") {
+            primaryURL = url
+        } else if variants.contains("wallpaper5"), let url = cdn("wallpaper5") {
+            primaryURL = url
+        } else if let url = cdn("screen") {
+            primaryURL = url
+        } else {
+            throw HubbleAPIError.invalidURL
+        }
+
+        let preferredFallbackVariant = ["wallpaper_uhd", "wallpaper_qhd", "wallpaper5", "wallpaper4", "screen"]
+            .first { variants.contains($0) && !primaryURL.absoluteString.contains("/\($0)/") }
+        let fallbackURL = preferredFallbackVariant.flatMap(cdn) ?? cdn("wallpaper5")
+        let year = extractYear(potw: extractInfoField("Release date:", from: html), archiveID: id)
+
+        return HubbleImage(
+            id: id,
+            title: title,
+            credit: credit,
+            dateCaptured: year,
+            imageURL: primaryURL,
+            fallbackImageURL: fallbackURL,
+            detailsURL: detailsURL,
+            width: selectedWidth,
+            height: selectedHeight
+        )
+    }
+
+    private static func extractHeadingTitle(from html: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"<h1[^>]*>(.*?)</h1>"#, options: [.dotMatchesLineSeparators, .caseInsensitive]),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..<html.endIndex, in: html)),
+              match.numberOfRanges >= 2,
+              let range = Range(match.range(at: 1), in: html) else {
+            return nil
+        }
+        let cleaned = stripHTML(String(html[range]))
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func extractDimensions(from text: String) -> (Int?, Int?) {
+        guard let regex = try? NSRegularExpression(pattern: #"(\d+)\s*[x×]\s*(\d+)"#, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..<text.endIndex, in: text)),
+              match.numberOfRanges >= 3,
+              let wRange = Range(match.range(at: 1), in: text),
+              let hRange = Range(match.range(at: 2), in: text) else {
+            return (nil, nil)
+        }
+        return (Int(text[wRange]), Int(text[hRange]))
     }
 
     private static func extractInfoField(_ label: String, from html: String) -> String? {

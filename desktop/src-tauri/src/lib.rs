@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod catalog;
 pub mod favorites;
 pub mod hubble;
 mod jpeg_validator;
@@ -6,6 +7,7 @@ pub mod models;
 pub mod store;
 pub mod wallpaper;
 
+use crate::catalog::{CatalogClient, CatalogWallpaper, WallpaperCatalog, WallpaperSearchResponse};
 use crate::favorites::FavoriteView;
 use crate::models::{AppStateSnapshot, ChangeFrequency, DisplayScope};
 use crate::store::WallpaperStore;
@@ -15,6 +17,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -33,6 +36,24 @@ struct UpdateProgress {
 
 struct AppState {
     store: Arc<WallpaperStore>,
+    catalog: Arc<CatalogClient>,
+}
+
+fn spawn_deep_link_apply(app: AppHandle, store: Arc<WallpaperStore>, catalog: Arc<CatalogClient>, raw_url: String) {
+    let Some(id) = catalog::extract_deep_link_wallpaper_id(&raw_url) else {
+        return;
+    };
+    show_main_window(&app);
+    tauri::async_runtime::spawn(async move {
+        let mut loading = store.snapshot().await;
+        if !loading.is_loading {
+            loading.is_loading = true;
+            emit_state(&app, &loading);
+        }
+        let hint = catalog.find_cached_by_id(&id).map(|c| c.to_hubble_image());
+        let snap = store.apply_wallpaper_by_id(&id, hint).await;
+        emit_state(&app, &snap);
+    });
 }
 
 fn emit_state(app: &AppHandle, snap: &AppStateSnapshot) {
@@ -153,6 +174,97 @@ async fn list_favorites(state: State<'_, AppState>) -> Result<Vec<FavoriteView>,
     Ok(state.store.list_favorites().await)
 }
 
+#[tauri::command]
+async fn get_catalog(
+    state: State<'_, AppState>,
+    force_refresh: Option<bool>,
+) -> Result<WallpaperCatalog, String> {
+    state.catalog.fetch_catalog(force_refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn search_wallpapers(
+    state: State<'_, AppState>,
+    query: String,
+    category: Option<String>,
+    limit: Option<usize>,
+) -> Result<WallpaperSearchResponse, String> {
+    let lim = limit.unwrap_or(24).clamp(1, 48);
+    let trimmed = query.trim();
+    if trimmed.len() >= 2 {
+        if let Ok(remote) = state
+            .catalog
+            .search_remote(trimmed, category.as_deref(), lim)
+            .await
+        {
+            return Ok(remote);
+        }
+    }
+    let catalog = match state.catalog.load_cached() {
+        Some(c) => c,
+        None => state.catalog.fetch_catalog(false).await?,
+    };
+    let results = catalog::search_locally(&catalog.wallpapers, trimmed, category.as_deref(), lim);
+    Ok(WallpaperSearchResponse {
+        query: trimmed.to_string(),
+        category,
+        provider: "catalog".to_string(),
+        latency_ms: None,
+        no_match: None,
+        total: results.len(),
+        results,
+    })
+}
+
+#[tauri::command]
+async fn apply_catalog_wallpaper(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    wallpaper: CatalogWallpaper,
+) -> Result<AppStateSnapshot, String> {
+    let mut loading = state.store.snapshot().await;
+    if !loading.is_loading {
+        loading.is_loading = true;
+        emit_state(&app, &loading);
+    }
+    let id = wallpaper.id.clone();
+    let image = wallpaper.to_hubble_image();
+    let snap = state.store.apply_wallpaper_by_id(&id, Some(image)).await;
+    emit_state(&app, &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn apply_wallpaper_by_id(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<AppStateSnapshot, String> {
+    let resolved_id = catalog::extract_direct_id(&id)
+        .or_else(|| {
+            let trimmed = id.trim();
+            if catalog::is_safe_archive_id(trimmed) {
+                Some(trimmed.to_string())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| "Invalid Hubble wallpaper ID or link.".to_string())?;
+
+    let mut loading = state.store.snapshot().await;
+    if !loading.is_loading {
+        loading.is_loading = true;
+        emit_state(&app, &loading);
+    }
+    let hint = state
+        .catalog
+        .find_cached_by_id(&resolved_id)
+        .map(|c| c.to_hubble_image());
+    let snap = state.store.apply_wallpaper_by_id(&resolved_id, hint).await;
+    emit_state(&app, &snap);
+    Ok(snap)
+}
+
 /// Returns the saved file name so the UI can confirm where it went.
 #[tauri::command]
 async fn download_current(state: State<'_, AppState>) -> Result<String, String> {
@@ -232,6 +344,7 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 }
 
 fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> {
+    let search_item = MenuItem::with_id(app, "search", "Search Wallpapers…", true, None::<&str>)?;
     let next_item = MenuItem::with_id(app, "next", "Next Wallpaper", true, None::<&str>)?;
     let pause_item = MenuItem::with_id(app, "toggle_pause", "Pause / Resume", true, None::<&str>)?;
     let favorite_item =
@@ -268,6 +381,7 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
     let menu = Menu::with_items(
         app,
         &[
+            &search_item,
             &next_item,
             &pause_item,
             &sep_top,
@@ -300,6 +414,10 @@ fn build_tray(app: &AppHandle, store: Arc<WallpaperStore>) -> tauri::Result<()> 
                 "favorites" => {
                     show_main_window(&app_handle);
                     let _ = app_handle.emit("open-favorites", ());
+                }
+                "search" => {
+                    show_main_window(&app_handle);
+                    let _ = app_handle.emit("open-search", ());
                 }
                 "toggle_favorite" => {
                     tauri::async_runtime::spawn(async move {
@@ -376,16 +494,61 @@ fn spawn_scope(app: AppHandle, store: Arc<WallpaperStore>, scope: DisplayScope) 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Arc::new(WallpaperStore::new());
+    let catalog = Arc::new(CatalogClient::new());
+
+    let single_store = Arc::clone(&store);
+    let single_catalog = Arc::clone(&catalog);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(move |app, argv, _cwd| {
+            show_main_window(app);
+            for arg in argv.into_iter().skip(1) {
+                if catalog::extract_deep_link_wallpaper_id(&arg).is_some() {
+                    spawn_deep_link_apply(
+                        app.clone(),
+                        Arc::clone(&single_store),
+                        Arc::clone(&single_catalog),
+                        arg,
+                    );
+                    break;
+                }
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             store: Arc::clone(&store),
+            catalog: Arc::clone(&catalog),
         })
         .setup(move |app| {
             let handle = app.handle().clone();
             build_tray(&handle, Arc::clone(&store))?;
+
+            // Handle spacewall://w/<id> deep links (both cold launch and while running).
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                if let Some(first) = urls.into_iter().next() {
+                    spawn_deep_link_apply(
+                        handle.clone(),
+                        Arc::clone(&store),
+                        Arc::clone(&catalog),
+                        first.to_string(),
+                    );
+                }
+            }
+            let dl_handle = handle.clone();
+            let dl_store = Arc::clone(&store);
+            let dl_catalog = Arc::clone(&catalog);
+            app.deep_link().on_open_url(move |event| {
+                if let Some(first) = event.urls().into_iter().next() {
+                    spawn_deep_link_apply(
+                        dl_handle.clone(),
+                        Arc::clone(&dl_store),
+                        Arc::clone(&dl_catalog),
+                        first.to_string(),
+                    );
+                }
+            });
 
             // Background scheduler loop (checks immediately on launch and every 20s, handling sleep/wake automatically).
             let bg_store = Arc::clone(&store);
@@ -420,6 +583,10 @@ pub fn run() {
             remove_favorite,
             apply_favorite,
             list_favorites,
+            get_catalog,
+            search_wallpapers,
+            apply_catalog_wallpaper,
+            apply_wallpaper_by_id,
             download_current,
             download_favorite,
             reveal_last_download,

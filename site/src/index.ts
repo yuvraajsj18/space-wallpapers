@@ -14,14 +14,48 @@ interface ReleaseSpec {
 interface ArchiveWallpaper {
   id: string;
   title: string;
+  description?: string;
   year: string | null;
+  releaseDate?: string | null;
   width: number;
   height: number;
+  origWidth?: number;
+  origHeight?: number;
+  objects?: string[];
+  objectType?: string | null;
+  constellation?: string | null;
+  categories?: string[];
+  thumbUrl?: string;
   src: string;
+  imageUrl?: string;
+  fallbackImageUrl?: string;
   fullUrl: string;
   detailsUrl: string;
   credit: string;
 }
+
+interface CatalogPayload {
+  version: number;
+  generatedAt: string;
+  count: number;
+  categories: Array<{ name: string; count: number }>;
+  wallpapers: ArchiveWallpaper[];
+}
+
+interface SearchHit extends ArchiveWallpaper {
+  snippet?: string;
+}
+
+const CATALOG_R2_KEY = "catalog/v1/catalog.json";
+const CATALOG_MEMO_TTL_MS = 5 * 60 * 1000;
+const CEISIUM_SEARCH_URL = "https://api.ceisium.com/v1/search";
+
+let catalogMemo: {
+  loadedAt: number;
+  etag: string | null;
+  payload: CatalogPayload;
+  byId: Map<string, ArchiveWallpaper>;
+} | null = null;
 
 const RELEASE_SPECS: readonly ReleaseSpec[] = [
   {
@@ -87,6 +121,10 @@ const PULSE_EVENTS = new Set([
   "preview_wallpaper_cycled",
   "x_post_clicked",
   "preview_setting_changed",
+  "search_opened",
+  "search_queried",
+  "search_result_selected",
+  "open_in_app_clicked",
 ]);
 const PULSE_SERVER_OWNED = new Set([
   "$geoip_city_name",
@@ -168,6 +206,29 @@ export default {
       return handlePulseRequest(request, env, ctx, version);
     }
 
+    if (url.pathname === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
+      const body = `User-agent: *\nAllow: /\nSitemap: ${canonicalOrigin}/sitemap.xml\n`;
+      return new Response(request.method === "HEAD" ? null : body, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
+    }
+
+    if (url.pathname === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
+      return handleSitemap(request, env, canonicalOrigin);
+    }
+
+    if (url.pathname === "/api/catalog.json" && (request.method === "GET" || request.method === "HEAD")) {
+      return handleCatalogRequest(request, env);
+    }
+
+    if (url.pathname === "/api/search" && request.method === "GET") {
+      return handleSearchRequest(request, env, canonicalOrigin);
+    }
+
     if (url.pathname.startsWith("/w/")) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
@@ -231,32 +292,439 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+function buildFallbackCatalog(): CatalogPayload {
+  const wallpapers: ArchiveWallpaper[] = featured.map((f) => ({
+    ...f,
+    thumbUrl: `https://cdn.esahubble.org/archives/images/thumb300y/${f.id}.jpg`,
+    imageUrl: f.fullUrl,
+    fallbackImageUrl: `https://cdn.esahubble.org/archives/images/wallpaper5/${f.id}.jpg`,
+    objects: [],
+    categories: [],
+  }));
+  return {
+    version: 1,
+    generatedAt: new Date(0).toISOString(),
+    count: wallpapers.length,
+    categories: [],
+    wallpapers,
+  };
+}
+
+async function loadCatalog(env: Env): Promise<{
+  etag: string | null;
+  payload: CatalogPayload;
+  byId: Map<string, ArchiveWallpaper>;
+}> {
+  const now = Date.now();
+  if (catalogMemo && now - catalogMemo.loadedAt < CATALOG_MEMO_TTL_MS) {
+    return catalogMemo;
+  }
+
+  try {
+    const obj = env.RELEASES ? await env.RELEASES.get(CATALOG_R2_KEY) : null;
+    if (obj) {
+      const parsed = (await obj.json()) as CatalogPayload;
+      if (parsed && Array.isArray(parsed.wallpapers) && parsed.wallpapers.length > 0) {
+        const byId = new Map<string, ArchiveWallpaper>();
+        for (const item of parsed.wallpapers) {
+          if (item?.id) byId.set(item.id.toLowerCase(), item);
+        }
+        catalogMemo = {
+          loadedAt: now,
+          etag: obj.httpEtag || null,
+          payload: parsed,
+          byId,
+        };
+        return catalogMemo;
+      }
+    }
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "catalog_load_error",
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+
+  const fallback = buildFallbackCatalog();
+  const byId = new Map<string, ArchiveWallpaper>();
+  for (const item of fallback.wallpapers) {
+    byId.set(item.id.toLowerCase(), item);
+  }
+  return { etag: null, payload: fallback, byId };
+}
+
+async function handleCatalogRequest(request: Request, env: Env): Promise<Response> {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=1800, stale-while-revalidate=86400",
+    "X-Content-Type-Options": "nosniff",
+  });
+
+  try {
+    if (env.RELEASES) {
+      if (request.method === "HEAD") {
+        const head = await env.RELEASES.head(CATALOG_R2_KEY);
+        if (head) {
+          headers.set("ETag", head.httpEtag);
+          headers.set("Content-Length", String(head.size));
+          return new Response(null, { status: 200, headers });
+        }
+      } else {
+        const ifNoneMatch = request.headers.get("if-none-match");
+        const obj = await env.RELEASES.get(CATALOG_R2_KEY);
+        if (obj) {
+          headers.set("ETag", obj.httpEtag);
+          if (ifNoneMatch && ifNoneMatch === obj.httpEtag) {
+            return new Response(null, { status: 304, headers });
+          }
+          headers.set("Content-Length", String(obj.size));
+          return new Response(obj.body, { status: 200, headers });
+        }
+      }
+    }
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "catalog_stream_error",
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+
+  const fallback = buildFallbackCatalog();
+  return new Response(request.method === "HEAD" ? null : JSON.stringify(fallback), {
+    status: 200,
+    headers,
+  });
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function handleSitemap(request: Request, env: Env, origin: string): Promise<Response> {
+  const { payload } = await loadCatalog(env);
+  const lastmod = payload.generatedAt && payload.generatedAt !== new Date(0).toISOString()
+    ? payload.generatedAt.slice(0, 10)
+    : null;
+
+  const seen = new Set<string>();
+  const urls: string[] = [`${origin}/`];
+  for (const item of featured) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      urls.push(`${origin}/w/${item.id}`);
+    }
+  }
+  for (const item of payload.wallpapers) {
+    if (urls.length >= 2000) break;
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    urls.push(`${origin}/w/${item.id}`);
+  }
+
+  const entries = urls
+    .map((loc) =>
+      lastmod
+        ? `  <url><loc>${escapeXml(loc)}</loc><lastmod>${lastmod}</lastmod></url>`
+        : `  <url><loc>${escapeXml(loc)}</loc></url>`
+    )
+    .join("\n");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+
+  return new Response(request.method === "HEAD" ? null : xml, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function extractDirectWallpaperId(rawQuery: string): string | null {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return null;
+  const urlMatch = /(?:https?:\/\/(?:www\.)?spacewall\.app\/w\/|spacewall:\/\/w\/|esahubble\.org\/images\/)([a-z0-9_-]{1,48})/i.exec(
+    trimmed
+  );
+  if (urlMatch) return urlMatch[1];
+  if (/^(?:heic|potw|potm|opo|ann|stsci-h-p|hubble)[a-z0-9_-]{2,40}$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+function scoreLocalWallpaper(item: ArchiveWallpaper, queryLower: string, tokens: string[]): number {
+  const idLower = item.id.toLowerCase();
+  const titleLower = item.title.toLowerCase();
+  const objectsLower = (item.objects || []).join(" ").toLowerCase();
+  const categoriesLower = (item.categories || []).join(" ").toLowerCase();
+  const constellationLower = (item.constellation || "").toLowerCase();
+  const objectTypeLower = (item.objectType || "").toLowerCase();
+  const descLower = (item.description || "").toLowerCase();
+  const yearLower = (item.year || "").toLowerCase();
+
+  if (idLower === queryLower) return 1000;
+  let score = 0;
+  if (titleLower === queryLower) score += 500;
+  else if (titleLower.includes(queryLower)) score += 220;
+  if (objectsLower.includes(queryLower)) score += 260;
+  if (constellationLower === queryLower) score += 180;
+  if (categoriesLower.includes(queryLower)) score += 140;
+  if (descLower.includes(queryLower)) score += 90;
+
+  let matchedTokens = 0;
+  for (const token of tokens) {
+    let tokenScore = 0;
+    if (idLower.includes(token)) tokenScore = Math.max(tokenScore, 90);
+    if (objectsLower.includes(token)) tokenScore = Math.max(tokenScore, 85);
+    if (titleLower.includes(token)) tokenScore = Math.max(tokenScore, 75);
+    if (constellationLower.includes(token)) tokenScore = Math.max(tokenScore, 60);
+    if (categoriesLower.includes(token)) tokenScore = Math.max(tokenScore, 55);
+    if (objectTypeLower.includes(token)) tokenScore = Math.max(tokenScore, 45);
+    if (yearLower === token) tokenScore = Math.max(tokenScore, 40);
+    if (descLower.includes(token)) tokenScore = Math.max(tokenScore, 28);
+    if (tokenScore > 0) {
+      matchedTokens++;
+      score += tokenScore;
+    }
+  }
+
+  if (tokens.length > 0 && matchedTokens === 0) return 0;
+  if (tokens.length > 1 && matchedTokens === tokens.length) score += 80;
+  return score;
+}
+
+function searchCatalogLocally(
+  wallpapers: ArchiveWallpaper[],
+  query: string,
+  category: string,
+  limit: number
+): SearchHit[] {
+  const catLower = category.trim().toLowerCase();
+  const filtered = catLower
+    ? wallpapers.filter((w) => (w.categories || []).some((c) => c.toLowerCase() === catLower))
+    : wallpapers;
+
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) {
+    return filtered.slice(0, limit);
+  }
+
+  const tokens = trimmed.split(/\s+/).filter((t) => t.length >= 2 || /^\d+$/.test(t));
+  const scored: Array<{ item: ArchiveWallpaper; score: number }> = [];
+  for (const item of filtered) {
+    const score = scoreLocalWallpaper(item, trimmed, tokens.length > 0 ? tokens : [trimmed]);
+    if (score > 0) scored.push({ item, score });
+  }
+  scored.sort((a, b) => b.score - a.score || (b.item.width * b.item.height - a.item.width * a.item.height));
+  return scored.slice(0, limit).map((entry) => entry.item);
+}
+
+async function handleSearchRequest(request: Request, env: Env, origin: string): Promise<Response> {
+  const url = new URL(request.url);
+  const query = (url.searchParams.get("q") || "").trim().slice(0, 200);
+  const category = (url.searchParams.get("category") || "").trim().slice(0, 64);
+  const limit = Math.max(1, Math.min(48, Number(url.searchParams.get("limit") || "24") || 24));
+
+  const { payload, byId } = await loadCatalog(env);
+  const directId = extractDirectWallpaperId(query);
+
+  if (directId) {
+    const known = byId.get(directId.toLowerCase()) || (await archiveWallpaper(directId));
+    if (known) {
+      return jsonSearchResponse({
+        query,
+        category: category || null,
+        provider: "direct",
+        total: 1,
+        results: [known],
+      });
+    }
+  }
+
+  const ceisiumKey = env.CEISIUM_SEARCH_KEY?.trim();
+  const ceisiumProjectId = env.CEISIUM_PROJECT_ID?.trim();
+
+  if (query && ceisiumKey && ceisiumProjectId) {
+    try {
+      const topK = Math.min(50, Math.max(limit, category ? 40 : limit + 8));
+      const ceisiumRes = await fetch(CEISIUM_SEARCH_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${ceisiumKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          project_id: ceisiumProjectId,
+          query,
+          top_k: topK,
+          path_prefix: `${origin}/w/`,
+        }),
+        signal: AbortSignal.timeout(3500),
+      });
+
+      if (ceisiumRes.ok) {
+        const data = (await ceisiumRes.json()) as {
+          results?: Array<{ url?: string; title?: string; snippet?: string; score?: number }>;
+          latency_ms?: number;
+          no_match?: boolean | null;
+        };
+        const catLower = category.toLowerCase();
+        const hydrated: SearchHit[] = [];
+        const seen = new Set<string>();
+
+        for (const hit of data.results || []) {
+          const match = /\/w\/([a-z0-9_-]{1,48})\/?$/i.exec(hit.url || "");
+          if (!match) continue;
+          const id = match[1];
+          const key = id.toLowerCase();
+          if (seen.has(key)) continue;
+          const entry = byId.get(key);
+          if (!entry) continue;
+          if (catLower && !(entry.categories || []).some((c) => c.toLowerCase() === catLower)) {
+            continue;
+          }
+          seen.add(key);
+          hydrated.push({
+            ...entry,
+            snippet: typeof hit.snippet === "string" && hit.snippet.trim() ? hit.snippet.trim() : undefined,
+          });
+          if (hydrated.length >= limit) break;
+        }
+
+        // Supplement with exact local catalog matches if Ceisium returned fewer results or hasn't finished crawling a new ID.
+        if (hydrated.length < limit) {
+          const localExtra = searchCatalogLocally(payload.wallpapers, query, category, limit);
+          for (const item of localExtra) {
+            const key = item.id.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hydrated.push(item);
+            if (hydrated.length >= limit) break;
+          }
+        }
+
+        return jsonSearchResponse({
+          query,
+          category: category || null,
+          provider: "ceisium",
+          latencyMs: typeof data.latency_ms === "number" ? Math.round(data.latency_ms) : null,
+          noMatch: data.no_match ?? null,
+          total: hydrated.length,
+          results: hydrated,
+        });
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "ceisium_search_error",
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+    }
+  }
+
+  const localResults = searchCatalogLocally(payload.wallpapers, query, category, limit);
+  return jsonSearchResponse({
+    query,
+    category: category || null,
+    provider: "catalog",
+    total: localResults.length,
+    results: localResults,
+  });
+}
+
+function jsonSearchResponse(body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=180",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function buildWallpaperSeoSummaryHtml(item: ArchiveWallpaper): string {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const parts: string[] = [`<h1>${esc(item.title)}</h1>`];
+  if (item.description) {
+    parts.push(`<p>${esc(item.description)}</p>`);
+  }
+  const facts: string[] = [];
+  if (item.objects?.length) facts.push(`Objects: ${item.objects.join(", ")}`);
+  if (item.objectType) facts.push(`Type: ${item.objectType}`);
+  if (item.constellation) facts.push(`Constellation: ${item.constellation}`);
+  if (item.categories?.length) facts.push(`Categories: ${item.categories.join(", ")}`);
+  if (item.releaseDate || item.year) facts.push(`Release: ${item.releaseDate || item.year}`);
+  facts.push(`Hubble Archive ID: ${item.id}`);
+  if (item.credit) facts.push(`Credit: ${item.credit}`);
+  parts.push(`<p>${esc(facts.join(" · "))}</p>`);
+  return parts.join("");
+}
+
 // Serve the same wallpaper to visitors and link crawlers, even without JavaScript.
 async function sharedWallpaperPage(env: Env, origin: string, id: string): Promise<Response> {
-  const local = featured.find((image) => image.id === id);
-  const [page, item] = await Promise.all([
+  const local = featured.find((image) => image.id.toLowerCase() === id.toLowerCase());
+  const [page, catalog] = await Promise.all([
     env.ASSETS.fetch(new URL("/", origin)),
-    local ? { ...local, src: new URL(local.src, origin).href } : archiveWallpaper(id),
+    loadCatalog(env),
   ]);
   if (!page.ok) return page;
+
+  const catalogHit = catalog.byId.get(id.toLowerCase()) || null;
+  let item: ArchiveWallpaper | null = null;
+  if (catalogHit) {
+    item = local
+      ? { ...catalogHit, src: new URL(local.src, origin).href }
+      : catalogHit;
+  } else if (local) {
+    item = { ...local, src: new URL(local.src, origin).href };
+  } else {
+    item = await archiveWallpaper(id);
+  }
   if (!item) return new Response("Wallpaper not found", { status: 404 });
 
   const { title, credit, src, fullUrl, detailsUrl, width, height, year } = item;
   const meta = [year, width && height ? `${width} × ${height}` : null].filter(Boolean).join(" · ");
   const cardTitle = `${title} · Space Wall`;
-  const cardUrl = `${origin}/w/${id}`;
+  const cardUrl = `${origin}/w/${item.id}`;
+  const cardDescription =
+    item.description?.slice(0, 260) ||
+    [
+      `${title} — Real Hubble Space Telescope observation`,
+      item.objects?.length ? `(${item.objects.join(", ")})` : null,
+      item.constellation ? `in ${item.constellation}` : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
   const attr = (name: string, value: string) => ({
     element(e: Element) { e.setAttribute(name, value); },
   });
   const text = (value: string) => ({
     element(e: Element) { e.setInnerContent(value); },
   });
+  const htmlContent = (value: string) => ({
+    element(e: Element) { e.setInnerContent(value, { html: true }); },
+  });
   const photo = {
     element(e: Element) { e.setAttribute("src", src).setAttribute("alt", title); },
   };
   const result = new HTMLRewriter()
     .on("title", text(cardTitle))
+    .on('meta[name="description"]', attr("content", cardDescription))
     .on('meta[property="og:title"]', attr("content", cardTitle))
+    .on('meta[property="og:description"]', attr("content", cardDescription))
     .on('meta[property="og:url"]', attr("content", cardUrl))
     .on('meta[property="og:image"]', attr("content", src))
     .on('meta[name="twitter:image"]', attr("content", src))
@@ -270,6 +738,8 @@ async function sharedWallpaperPage(env: Env, origin: string, id: string): Promis
     .on("#metaRow", text(meta))
     .on("#detailsLink", attr("href", detailsUrl))
     .on("#fullImageLink", attr("href", fullUrl))
+    .on("#setInAppLink", attr("href", `spacewall://w/${item.id}`))
+    .on("#wallpaperSeo", htmlContent(buildWallpaperSeoSummaryHtml(item)))
     .transform(page);
   result.headers.delete("ETag");
   result.headers.set("Cache-Control", width && height ? "public, max-age=3600" : "no-store");

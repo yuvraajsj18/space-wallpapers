@@ -6,6 +6,7 @@ struct MenuBarContentView: View {
     let store: WallpaperStore
     let updater: UpdateController
     let openMainWindow: () -> Void
+    let openSearch: () -> Void
     let openFavorites: () -> Void
 
     var body: some View {
@@ -21,6 +22,11 @@ struct MenuBarContentView: View {
             .disabled(true)
 
         Divider()
+
+        Button("Search Wallpapers…") {
+            openSearch()
+        }
+        .keyboardShortcut("k")
 
         Button("Next Wallpaper") {
             store.requestNextWallpaper()

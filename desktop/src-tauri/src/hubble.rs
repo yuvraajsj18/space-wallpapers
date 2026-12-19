@@ -142,6 +142,21 @@ impl HubbleClient {
         parse_image_detail(&html, candidate)
     }
 
+    pub async fn fetch_by_id(&self, id: &str) -> Result<HubbleImage, HubbleError> {
+        let trimmed = id.trim();
+        if !is_safe_archive_id(trimmed) {
+            return Err(HubbleError::IneligibleImage("invalid archive ID".to_string()));
+        }
+        let details_url = format!("https://esahubble.org/images/{trimmed}/");
+        let resp = self.http.get(&details_url).send().await?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(HubbleError::HttpStatus(status.as_u16()));
+        }
+        let html = resp.text().await?;
+        parse_direct_image_detail(&html, trimmed)
+    }
+
     pub async fn download_to_temp(&self, url: &str) -> Result<PathBuf, HubbleError> {
         let resp = self.http.get(url).send().await?;
         let status = resp.status();
@@ -352,6 +367,91 @@ pub fn parse_image_detail(html: &str, candidate: &HubbleImage) -> Result<HubbleI
         details_url: candidate.details_url.clone(),
         width: candidate.width,
         height: candidate.height,
+    })
+}
+
+pub fn parse_direct_image_detail(html: &str, id: &str) -> Result<HubbleImage, HubbleError> {
+    static H1_RE: OnceLock<Regex> = OnceLock::new();
+    static CREDIT_RE: OnceLock<Regex> = OnceLock::new();
+    static SIZE_RE: OnceLock<Regex> = OnceLock::new();
+    static RELEASE_RE: OnceLock<Regex> = OnceLock::new();
+
+    if !is_safe_archive_id(id) {
+        return Err(HubbleError::IneligibleImage("invalid archive ID".to_string()));
+    }
+
+    let h1_re = H1_RE.get_or_init(|| Regex::new(r"(?is)<h1[^>]*>(.*?)</h1>").unwrap());
+    let title = h1_re
+        .captures(html)
+        .map(|c| strip_html(&c[1]))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("Hubble wallpaper · {id}"));
+
+    let credit_re = CREDIT_RE.get_or_init(|| {
+        Regex::new(r#"(?s)<div[^>]*class="credit"[^>]*>(.*?)</div>"#).unwrap()
+    });
+    let credit = credit_re
+        .captures(html)
+        .map(|c| strip_html(&c[1]))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ESA/Hubble & NASA".to_string());
+
+    let size_re = SIZE_RE.get_or_init(|| Regex::new(r"(?i)Size:\s*</(?:td|th)>\s*<td[^>]*>(\d+)\s*[x×]\s*(\d+)").unwrap());
+    let (orig_w, orig_h) = size_re
+        .captures(html)
+        .and_then(|c| Some((c[1].parse::<u32>().ok()?, c[2].parse::<u32>().ok()?)))
+        .map(|(w, h)| (Some(w), Some(h)))
+        .unwrap_or((None, None));
+
+    let is_mega = orig_w.unwrap_or(0) > MEGA_MOSAIC_WIDTH;
+    let (width, height) = match (orig_w, orig_h) {
+        (Some(w), Some(h)) if is_mega && w > 0 && h > 0 => {
+            let scale = PUBLICATION_MAX_EDGE / (w.max(h) as f64);
+            (
+                Some((w as f64 * scale).round() as u32),
+                Some((h as f64 * scale).round() as u32),
+            )
+        }
+        other => other,
+    };
+
+    let variants = extract_cdn_variants(html, id);
+    let primary_url = if !is_mega && variants.contains("large") {
+        format!("https://cdn.esahubble.org/archives/images/large/{id}.jpg")
+    } else if variants.contains("publicationjpg") {
+        format!("https://cdn.esahubble.org/archives/images/publicationjpg/{id}.jpg")
+    } else if variants.contains("wallpaper_uhd") {
+        format!("https://cdn.esahubble.org/archives/images/wallpaper_uhd/{id}.jpg")
+    } else if variants.contains("large") {
+        format!("https://cdn.esahubble.org/archives/images/large/{id}.jpg")
+    } else if variants.contains("wallpaper5") {
+        format!("https://cdn.esahubble.org/archives/images/wallpaper5/{id}.jpg")
+    } else {
+        format!("https://cdn.esahubble.org/archives/images/screen/{id}.jpg")
+    };
+
+    let fallback_url = ["wallpaper_uhd", "wallpaper_qhd", "wallpaper5", "wallpaper4", "screen"]
+        .iter()
+        .find(|v| variants.contains(**v) && !primary_url.contains(&format!("/{v}/")))
+        .map(|v| format!("https://cdn.esahubble.org/archives/images/{v}/{id}.jpg"))
+        .or_else(|| Some(format!("https://cdn.esahubble.org/archives/images/wallpaper5/{id}.jpg")));
+
+    let release_re = RELEASE_RE.get_or_init(|| {
+        Regex::new(r#"(?is)<(?:td|th)[^>]*class="title"[^>]*>\s*Release date:\s*</(?:td|th)>\s*<td[^>]*>(.*?)</td>"#).unwrap()
+    });
+    let release_text = release_re.captures(html).map(|c| strip_html(&c[1]));
+    let year = extract_year(release_text.as_deref(), id);
+
+    Ok(HubbleImage {
+        id: id.to_string(),
+        title,
+        credit,
+        date_captured: year,
+        image_url: primary_url,
+        fallback_image_url: fallback_url,
+        details_url: format!("https://esahubble.org/images/{id}/"),
+        width,
+        height,
     })
 }
 

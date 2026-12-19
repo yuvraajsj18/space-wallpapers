@@ -8,6 +8,8 @@ interface __BaseEnv_Env {
 	MACOS_APP_VERSION?: string;
 	CANONICAL_ORIGIN: "https://spacewall.app";
 	POSTHOG_PROJECT_TOKEN?: string;
+	CEISIUM_SEARCH_KEY?: string;
+	CEISIUM_PROJECT_ID?: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

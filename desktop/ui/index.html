@@ -14,6 +14,13 @@
           <h1>Space Wall</h1>
           <p>Wallpapers shipped from Hubble Telescope</p>
         </div>
+        <button type="button" class="header-search-btn" id="openSearchBtn" title="Search Hubble wallpapers (Ctrl+K)">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.75"></circle>
+            <path d="M10.5 10.5 14 14"></path>
+          </svg>
+          <span>Search</span>
+        </button>
       </header>
 
       <section class="card preview-card">
@@ -148,6 +155,45 @@
         </div>
       </div>
       <p class="gallery-error" id="galleryError" hidden></p>
+    </section>
+
+    <section class="gallery search-panel" id="searchPanel" hidden aria-labelledby="searchTitle">
+      <header class="gallery-header search-header">
+        <button type="button" class="icon-btn" id="closeSearchBtn" title="Back" aria-label="Back">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+        </button>
+        <div class="search-input-wrap">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.75"></circle>
+            <path d="M10.5 10.5 14 14"></path>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Search nebulae, galaxies, NGC ID, or link…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span class="spinner spinner--small" id="searchSpinner" hidden></span>
+        </div>
+      </header>
+      <div class="search-chips" id="searchChips" role="tablist" aria-label="Filter by category"></div>
+      <div class="search-direct-banner" id="searchDirectBanner" hidden>
+        <span id="searchDirectLabel"></span>
+        <button type="button" class="btn btn-primary btn-compact" id="searchDirectBtn">Set</button>
+      </div>
+      <div class="gallery-scroll">
+        <div class="gallery-grid" id="searchGrid"></div>
+        <div class="gallery-empty" id="searchEmpty" hidden>
+          <strong id="searchEmptyTitle">No matching wallpapers</strong>
+          <p id="searchEmptyCopy">Try a nebula, galaxy, constellation, NGC ID, or paste a spacewall.app link.</p>
+        </div>
+      </div>
+      <footer class="search-footer">
+        <span id="searchStatus">Hubble observation archive</span>
+        <button type="button" class="text-link search-ceisium-btn" id="ceisiumLinkBtn">Search by Ceisium ↗</button>
+      </footer>
     </section>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden>

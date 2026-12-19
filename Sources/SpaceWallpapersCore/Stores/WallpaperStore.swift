@@ -15,6 +15,7 @@ public final class WallpaperStore {
     public private(set) var favorites: [FavoriteWallpaper] = []
 
     private let apiClient: any HubbleImageFetching
+    public let catalogService: any WallpaperCatalogFetching
     private let cache: WallpaperCache
     private let applier: any WallpaperApplying
     private let favoritesLibrary: FavoritesLibrary
@@ -49,6 +50,7 @@ public final class WallpaperStore {
 
     public init(
         apiClient: any HubbleImageFetching = HubbleAPIClient(),
+        catalogService: any WallpaperCatalogFetching = CatalogService(),
         cache: WallpaperCache = WallpaperCache(),
         applier: any WallpaperApplying = NSWorkspaceWallpaperApplier(),
         favoritesLibrary: FavoritesLibrary = FavoritesLibrary(),
@@ -58,6 +60,7 @@ public final class WallpaperStore {
         shuffleBands: Bool = true
     ) {
         self.apiClient = apiClient
+        self.catalogService = catalogService
         self.cache = cache
         self.applier = applier
         self.favoritesLibrary = favoritesLibrary
@@ -163,6 +166,141 @@ public final class WallpaperStore {
         }
         startFetch(isAutomatic: false)
         await activeFetchTask?.value
+    }
+
+    // MARK: - Direct Apply & Deep Links
+
+    @discardableResult
+    public func handleDeepLink(_ url: URL) -> Bool {
+        guard let id = SpaceWallDeepLink.wallpaperID(from: url) else {
+            return false
+        }
+        applyWallpaper(id: id)
+        return true
+    }
+
+    /// Applies a specific wallpaper selected from Search or the catalog, cancelling any in-flight fetch.
+    public func applyCatalogWallpaper(_ item: CatalogWallpaper) {
+        guard let image = item.toHubbleImage() else {
+            applyWallpaper(id: item.id)
+            return
+        }
+        startDirectApply(candidate: image, id: item.id)
+    }
+
+    /// Resolves and applies a specific Hubble archive ID (e.g. from `spacewall://w/<id>` or direct ID search).
+    public func applyWallpaper(id: String) {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SpaceWallDeepLink.isSafeArchiveID(trimmed) else {
+            errorMessage = HubbleAPIError.invalidURL.localizedDescription
+            return
+        }
+        if let favorite = favorites.first(where: { $0.id.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            applyFavorite(favorite)
+            return
+        }
+        if let cached = catalogService.loadCachedCatalog()?.wallpapers.first(where: {
+            $0.id.caseInsensitiveCompare(trimmed) == .orderedSame
+        }), let image = cached.toHubbleImage() {
+            startDirectApply(candidate: image, id: cached.id)
+            return
+        }
+        startDirectApply(candidate: nil, id: trimmed)
+    }
+
+    public func applyWallpaperAndWait(id: String) async {
+        applyWallpaper(id: id)
+        await activeFetchTask?.value
+    }
+
+    private func startDirectApply(candidate: HubbleImage?, id: String) {
+        if activeFetchTask != nil {
+            activeFetchTask?.cancel()
+            activeFetchTask = nil
+            activeFetchID = nil
+            activeFetchIsAutomatic = false
+            isLoading = false
+        }
+
+        let fetchID = UUID()
+        activeFetchID = fetchID
+        activeFetchIsAutomatic = false
+        activeFetchTask = Task { [weak self] in
+            await self?.performDirectApply(fetchID: fetchID, candidate: candidate, id: id)
+        }
+    }
+
+    private func performDirectApply(fetchID: UUID, candidate: HubbleImage?, id: String) async {
+        guard activeFetchID == fetchID else { return }
+        isLoading = true
+        errorMessage = nil
+        defer {
+            if activeFetchID == fetchID {
+                isLoading = false
+                activeFetchTask = nil
+                activeFetchID = nil
+                activeFetchIsAutomatic = false
+            }
+        }
+
+        var stagedCacheURL: URL?
+        do {
+            try Task.checkCancellation()
+            let resolvedCandidate: HubbleImage
+            if let candidate {
+                resolvedCandidate = candidate
+            } else {
+                logger.info("Resolving Hubble wallpaper by ID \(id, privacy: .public)")
+                resolvedCandidate = try await apiClient.fetchWallpaperByID(id)
+            }
+            try Task.checkCancellation()
+
+            let saved = try await downloadAndValidate(candidate: resolvedCandidate)
+            stagedCacheURL = saved.fileURL
+            try Task.checkCancellation()
+
+            try applier.applyWallpaper(at: saved.fileURL, scope: settings.displayScope)
+            stagedCacheURL = nil
+
+            let resolvedImage = HubbleImage(
+                id: resolvedCandidate.id,
+                title: resolvedCandidate.title,
+                credit: resolvedCandidate.credit,
+                dateCaptured: resolvedCandidate.dateCaptured,
+                imageURL: resolvedCandidate.imageURL,
+                fallbackImageURL: resolvedCandidate.fallbackImageURL,
+                detailsURL: resolvedCandidate.detailsURL,
+                width: saved.width,
+                height: saved.height
+            )
+
+            currentImage = resolvedImage
+            currentLocalFileURL = saved.fileURL
+            currentContentHash = saved.contentHash
+            recordShownImage(resolvedImage.id)
+            recordContentHash(saved.contentHash)
+
+            var protected = applier.currentDesktopImageURLs()
+            protected.insert(saved.fileURL.standardizedFileURL)
+            let cacheCopy = cache
+            Task.detached(priority: .utility) {
+                cacheCopy.pruneOldWallpapers(keeping: protected)
+            }
+
+            rescheduleTimer(resetInterval: true)
+            persistState()
+            logger.info("Applied direct wallpaper \(resolvedImage.id, privacy: .public) (\(saved.width)x\(saved.height))")
+        } catch {
+            if let stagedCacheURL {
+                removeAbandonedCacheFile(stagedCacheURL)
+            }
+            if Self.isCancellation(error) {
+                logger.info("Direct wallpaper apply cancelled")
+                return
+            }
+            errorMessage = error.localizedDescription
+            logger.error("Failed to apply wallpaper \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     public func updateFrequency(_ frequency: ChangeFrequency) {

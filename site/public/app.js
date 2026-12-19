@@ -208,7 +208,38 @@ import featured from "./wallpapers.js";
   const creditRow = document.getElementById("creditRow");
   const detailsLink = document.getElementById("detailsLink");
   const fullImageLink = document.getElementById("fullImageLink");
+  const setInAppLink = document.getElementById("setInAppLink");
   const postOnX = document.getElementById("postOnX");
+  const appToast = document.getElementById("appToast");
+  const appToastText = document.getElementById("appToastText");
+  const appToastDownloadBtn = document.getElementById("appToastDownloadBtn");
+  let toastTimer = null;
+
+  function showAppToast(message) {
+    if (!appToast) return;
+    if (appToastText) appToastText.textContent = message;
+    appToast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      appToast.hidden = true;
+    }, 5200);
+  }
+
+  appToastDownloadBtn?.addEventListener("click", () => {
+    if (appToast) appToast.hidden = true;
+    toggleDownloadsSheet(true);
+  });
+
+  function triggerOpenInApp(imageId, source = "preview") {
+    track("open_in_app_clicked", { image_id: imageId, source });
+    showAppToast("Opening in Space Wall…");
+  }
+
+  setInAppLink?.addEventListener("click", () => {
+    const current = state.pool[state.index];
+    if (current?.id) triggerOpenInApp(current.id, "preview");
+  });
+
   postOnX?.addEventListener("click", () => {
     track("x_post_clicked", { image_id: state.pool[state.index].id });
   });
@@ -234,6 +265,7 @@ import featured from "./wallpapers.js";
     if (creditRow) creditRow.textContent = `Credit: ${item.credit}`;
     if (detailsLink) detailsLink.href = item.detailsUrl;
     if (fullImageLink) fullImageLink.href = item.fullUrl;
+    if (setInAppLink) setInAppLink.href = `spacewall://w/${item.id}`;
     if (!postOnX) return;
     const name = item.title.trim().replace(/\s+/g, " ");
     const heading = name && [...name].length <= 90 ? `“${name}”\n\n` : "";
@@ -505,9 +537,25 @@ import featured from "./wallpapers.js";
 
   // Keyboard shortcuts (instant window toggle — no sluggish animation on keyboard action)
   document.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (isSearchOpen()) closeSearch();
+      else openSearch("shortcut");
+      return;
+    }
     if (e.key === "Escape") {
+      if (isSearchOpen()) {
+        closeSearch();
+        return;
+      }
       closeDownloadsSheet();
+      return;
+    }
+    if (isSearchOpen()) return;
+    if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      openSearch("slash");
       return;
     }
     if (e.code === "Space" || e.key === "ArrowRight") {
@@ -518,6 +566,339 @@ import featured from "./wallpapers.js";
     } else if (e.key.toLowerCase() === "r" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       goNextWallpaper("keyboard");
+    }
+  });
+
+  // Search Modal (instant local catalog + debounced Ceisium /api/search)
+  const openSearchBtn = document.getElementById("openSearchBtn");
+  const searchKbdHint = document.getElementById("searchKbdHint");
+  const searchOverlay = document.getElementById("searchOverlay");
+  const searchInput = document.getElementById("searchInput");
+  const searchCloseBtn = document.getElementById("searchCloseBtn");
+  const searchChips = document.getElementById("searchChips");
+  const searchResults = document.getElementById("searchResults");
+  const searchStatus = document.getElementById("searchStatus");
+  const searchSpinner = document.getElementById("searchSpinner");
+
+  let catalogData = null;
+  let catalogPromise = null;
+  let activeCategory = "";
+  let searchDebounce = null;
+  let searchSeq = 0;
+
+  function isSearchOpen() {
+    return searchOverlay?.dataset.open === "true";
+  }
+
+  async function ensureCatalogLoaded() {
+    if (catalogData) return catalogData;
+    if (!catalogPromise) {
+      catalogPromise = fetch("/api/catalog.json")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.wallpapers)) {
+            catalogData = data;
+            renderCategoryChips();
+          }
+          return catalogData;
+        })
+        .catch(() => null);
+    }
+    return catalogPromise;
+  }
+
+  function renderCategoryChips() {
+    if (!searchChips || !catalogData) return;
+    const topCategories = (catalogData.categories || []).slice(0, 8);
+    const chips = [{ name: "", label: "All" }, ...topCategories.map((c) => ({ name: c.name, label: c.name }))];
+    searchChips.innerHTML = "";
+    for (const chip of chips) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-chip";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(activeCategory === chip.name));
+      btn.textContent = chip.label;
+      btn.addEventListener("click", () => {
+        activeCategory = chip.name;
+        searchChips.querySelectorAll(".search-chip").forEach((el) => {
+          el.setAttribute("aria-selected", String(el === btn));
+        });
+        runSearch(searchInput?.value || "", true);
+      });
+      searchChips.appendChild(btn);
+    }
+  }
+
+  function extractDirectId(raw) {
+    const trimmed = raw.trim();
+    const urlMatch = /(?:https?:\/\/(?:www\.)?spacewall\.app\/w\/|spacewall:\/\/w\/|esahubble\.org\/images\/)([a-z0-9_-]{1,48})/i.exec(
+      trimmed
+    );
+    if (urlMatch) return urlMatch[1];
+    if (/^(?:heic|potw|potm|opo|ann|stsci-h-p|hubble)[a-z0-9_-]{2,40}$/i.test(trimmed)) return trimmed;
+    return null;
+  }
+
+  function localSearchCatalog(query, category) {
+    const list = catalogData?.wallpapers || state.pool;
+    const catLower = category.trim().toLowerCase();
+    const filtered = catLower
+      ? list.filter((w) => (w.categories || []).some((c) => c.toLowerCase() === catLower))
+      : list;
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return filtered.slice(0, 24);
+    const directId = extractDirectId(trimmed);
+    const tokens = trimmed.split(/\s+/).filter((t) => t.length >= 2 || /^\d+$/.test(t));
+    const scored = [];
+    for (const item of filtered) {
+      const idL = (item.id || "").toLowerCase();
+      if (directId && idL === directId.toLowerCase()) {
+        scored.push({ item, score: 1000 });
+        continue;
+      }
+      const titleL = (item.title || "").toLowerCase();
+      const objsL = (item.objects || []).join(" ").toLowerCase();
+      const catsL = (item.categories || []).join(" ").toLowerCase();
+      const constL = (item.constellation || "").toLowerCase();
+      const descL = (item.description || "").toLowerCase();
+      let score = 0;
+      if (idL === trimmed) score += 1000;
+      if (titleL.includes(trimmed)) score += 220;
+      if (objsL.includes(trimmed)) score += 260;
+      if (constL === trimmed) score += 180;
+      if (catsL.includes(trimmed)) score += 140;
+      if (descL.includes(trimmed)) score += 90;
+      let matched = 0;
+      for (const tok of tokens.length ? tokens : [trimmed]) {
+        let ts = 0;
+        if (idL.includes(tok)) ts = Math.max(ts, 90);
+        if (objsL.includes(tok)) ts = Math.max(ts, 85);
+        if (titleL.includes(tok)) ts = Math.max(ts, 75);
+        if (constL.includes(tok)) ts = Math.max(ts, 60);
+        if (catsL.includes(tok)) ts = Math.max(ts, 55);
+        if (descL.includes(tok)) ts = Math.max(ts, 28);
+        if (ts > 0) {
+          matched++;
+          score += ts;
+        }
+      }
+      if (score > 0 && matched > 0) {
+        if (tokens.length > 1 && matched === tokens.length) score += 80;
+        scored.push({ item, score });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 24).map((s) => s.item);
+  }
+
+  async function selectWallpaperFromSearch(item) {
+    closeSearch();
+    if (!item?.id) return;
+    track("search_result_selected", { image_id: item.id, query: (searchInput?.value || "").trim().slice(0, 80) });
+    const src = item.src || `https://cdn.esahubble.org/archives/images/wallpaper5/${item.id}.jpg`;
+    const fullItem = {
+      ...item,
+      src,
+      fullUrl: item.fullUrl || `https://cdn.esahubble.org/archives/images/large/${item.id}.jpg`,
+      detailsUrl: item.detailsUrl || `https://esahubble.org/images/${item.id}/`,
+      credit: item.credit || "ESA/Hubble & NASA",
+    };
+
+    let idx = state.pool.findIndex((p) => p.id === fullItem.id);
+    if (idx === -1) {
+      state.pool.unshift(fullItem);
+      state.seenIds.add(fullItem.id);
+      idx = 0;
+    }
+
+    setLoadingUi(true);
+    try {
+      await preloadImage(fullItem.src);
+      const incoming = state.activeLayer === "A" ? bgLayerB : bgLayerA;
+      const outgoing = state.activeLayer === "A" ? bgLayerA : bgLayerB;
+      if (incoming && outgoing) {
+        incoming.src = fullItem.src;
+        incoming.alt = fullItem.title;
+        requestAnimationFrame(() => {
+          incoming.classList.add("is-visible");
+          outgoing.classList.remove("is-visible");
+        });
+        state.activeLayer = state.activeLayer === "A" ? "B" : "A";
+      }
+      if (previewImg) {
+        previewImg.src = fullItem.src;
+        previewImg.alt = fullItem.title;
+      }
+      state.index = idx;
+      applyMetadata(fullItem);
+      if (window.history?.replaceState) {
+        window.history.replaceState(null, "", `/w/${fullItem.id}`);
+      }
+      document.title = `${fullItem.title} · Space Wall`;
+      setWindowHidden(false);
+    } catch {
+      // ignore failed image decode
+    } finally {
+      setLoadingUi(false);
+    }
+  }
+
+  function renderSearchResults(items, metaText) {
+    if (!searchResults) return;
+    if (searchStatus && metaText) searchStatus.textContent = metaText;
+    if (!items || items.length === 0) {
+      searchResults.innerHTML =
+        '<div class="search-empty">No matching Hubble observations found. Try a nebula, galaxy, NGC ID, or paste a spacewall.app link.</div>';
+      return;
+    }
+    const grid = document.createElement("div");
+    grid.className = "search-grid";
+    for (const item of items) {
+      const tile = document.createElement("div");
+      tile.className = "search-tile";
+      tile.setAttribute("role", "button");
+      tile.setAttribute("tabindex", "0");
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "search-tile-thumb";
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.src = item.thumbUrl || item.src;
+      img.alt = item.title;
+      thumbWrap.appendChild(img);
+
+      const body = document.createElement("div");
+      body.className = "search-tile-body";
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "search-tile-title";
+      titleEl.textContent = item.title;
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "search-tile-meta";
+      const metaParts = [
+        item.year,
+        item.constellation,
+        item.objects?.[0],
+        item.width && item.height ? `${item.width}×${item.height}` : null,
+      ].filter(Boolean);
+      metaEl.textContent = metaParts.join(" · ") || item.id;
+
+      const actions = document.createElement("div");
+      actions.className = "search-tile-actions";
+      const idSpan = document.createElement("span");
+      idSpan.className = "search-tile-meta";
+      idSpan.textContent = item.id;
+
+      const appLink = document.createElement("a");
+      appLink.className = "search-tile-app-link";
+      appLink.href = `spacewall://w/${item.id}`;
+      appLink.textContent = "Set in App";
+      appLink.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        triggerOpenInApp(item.id, "search");
+      });
+
+      actions.appendChild(idSpan);
+      actions.appendChild(appLink);
+      body.appendChild(titleEl);
+      body.appendChild(metaEl);
+      body.appendChild(actions);
+
+      tile.appendChild(thumbWrap);
+      tile.appendChild(body);
+      tile.addEventListener("click", () => selectWallpaperFromSearch(item));
+      tile.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          selectWallpaperFromSearch(item);
+        }
+      });
+      grid.appendChild(tile);
+    }
+    searchResults.innerHTML = "";
+    searchResults.appendChild(grid);
+  }
+
+  function runSearch(rawQuery, immediateRemote = false) {
+    const q = (rawQuery || "").trim();
+    const localHits = localSearchCatalog(q, activeCategory);
+    const totalCount = catalogData?.count || state.pool.length;
+    renderSearchResults(
+      localHits,
+      q
+        ? `${localHits.length} quick matches`
+        : `${activeCategory ? `${activeCategory} · ` : ""}${totalCount} Hubble observations`
+    );
+
+    if (searchDebounce) clearTimeout(searchDebounce);
+    if (!q || q.length < 2) {
+      if (searchSpinner) searchSpinner.hidden = true;
+      return;
+    }
+
+    const seq = ++searchSeq;
+    const delay = immediateRemote ? 0 : 260;
+    searchDebounce = setTimeout(async () => {
+      if (searchSpinner) searchSpinner.hidden = false;
+      try {
+        const params = new URLSearchParams({ q, limit: "24" });
+        if (activeCategory) params.set("category", activeCategory);
+        const res = await fetch(`/api/search?${params.toString()}`);
+        if (!res.ok || seq !== searchSeq) return;
+        const data = await res.json();
+        if (seq !== searchSeq) return;
+        const results = Array.isArray(data.results) ? data.results : [];
+        const providerLabel =
+          data.provider === "ceisium"
+            ? `${results.length} results via Ceisium${data.latencyMs ? ` · ${data.latencyMs}ms` : ""}`
+            : `${results.length} results`;
+        renderSearchResults(results, providerLabel);
+        track("search_queried", {
+          query_length: q.length,
+          result_count: results.length,
+          provider: data.provider || "catalog",
+          category: activeCategory || "all",
+        });
+      } catch {
+        // keep instant local hits
+      } finally {
+        if (seq === searchSeq && searchSpinner) searchSpinner.hidden = true;
+      }
+    }, delay);
+  }
+
+  async function openSearch(trigger = "button") {
+    if (!searchOverlay) return;
+    closeDownloadsSheet();
+    searchOverlay.dataset.open = "true";
+    searchOverlay.setAttribute("aria-hidden", "false");
+    searchOverlay.inert = false;
+    track("search_opened", { trigger });
+    requestAnimationFrame(() => searchInput?.focus());
+    await ensureCatalogLoaded();
+    runSearch(searchInput?.value || "");
+  }
+
+  function closeSearch() {
+    if (!searchOverlay) return;
+    searchOverlay.dataset.open = "false";
+    searchOverlay.setAttribute("aria-hidden", "true");
+    searchOverlay.inert = true;
+  }
+
+  openSearchBtn?.addEventListener("click", () => openSearch("button"));
+  searchCloseBtn?.addEventListener("click", closeSearch);
+  searchOverlay?.addEventListener("click", (e) => {
+    if (e.target === searchOverlay) closeSearch();
+  });
+  searchInput?.addEventListener("input", () => runSearch(searchInput.value));
+  searchInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runSearch(searchInput.value, true);
     }
   });
 
@@ -538,6 +919,9 @@ import featured from "./wallpapers.js";
   }
 
   const detected = detectPlatform();
+  if (searchKbdHint && detected !== "macos") {
+    searchKbdHint.textContent = "Ctrl K";
+  }
   document
     .querySelector(`.platform-group[data-platform="${detected}"]`)
     ?.classList.add("is-detected");

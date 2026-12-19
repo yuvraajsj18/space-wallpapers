@@ -480,6 +480,101 @@ impl WallpaperStore {
         self.inner.lock().await.last_download_path.clone()
     }
 
+    /// Resolves and applies a specific Hubble wallpaper by ID (from Search or `spacewall://w/<id>` deep link).
+    pub async fn apply_wallpaper_by_id(
+        &self,
+        id: &str,
+        candidate_hint: Option<HubbleImage>,
+    ) -> AppStateSnapshot {
+        let trimmed = id.trim();
+        let (is_fav_id, scope) = {
+            let mut guard = self.inner.lock().await;
+            if let Some(fav) = guard
+                .favorites
+                .iter()
+                .find(|f| f.image.id.eq_ignore_ascii_case(trimmed))
+            {
+                let fav_id = fav.image.id.clone();
+                drop(guard);
+                return self.apply_favorite(&fav_id).await;
+            }
+            if guard.is_loading {
+                guard.error_message =
+                    Some("Wait for the current wallpaper download to finish.".to_string());
+                return Self::snapshot_from(&guard);
+            }
+            guard.is_loading = true;
+            guard.error_message = None;
+            (None::<String>, guard.settings.display_scope)
+        };
+        let _ = is_fav_id;
+
+        let resolved: Result<(HubbleImage, PathBuf, String, Option<String>), String> = async {
+            let candidate = match candidate_hint {
+                Some(img) => img,
+                None => self
+                    .client
+                    .fetch_by_id(trimmed)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            };
+
+            let saved = self.download_and_validate(&candidate).await?;
+            if let Err(e) = self.applier.apply(&saved.file_path, scope) {
+                let _ = fs::remove_file(&saved.file_path);
+                return Err(match e {
+                    WallpaperError::ApplyFailed(msg) => msg,
+                    other => other.to_string(),
+                });
+            }
+
+            let preview = WallpaperCache::make_preview_data_url(&saved.file_path);
+            let final_image = HubbleImage {
+                width: Some(saved.width),
+                height: Some(saved.height),
+                ..candidate
+            };
+            Ok((final_image, saved.file_path, saved.content_hash, preview))
+        }
+        .await;
+
+        let mut guard = self.inner.lock().await;
+        guard.is_loading = false;
+        match resolved {
+            Ok((image, saved_path, content_hash, preview)) => {
+                guard.current_image = Some(image.clone());
+                guard.current_file_path = Some(saved_path.clone());
+                guard.current_content_hash = Some(content_hash.clone());
+                guard.preview_data_url = preview;
+                guard.error_message = None;
+                Self::record_bounded(&mut guard.recent_image_ids, image.id, 200);
+                Self::record_bounded(&mut guard.recent_content_hashes, content_hash, 200);
+
+                guard.next_change_epoch_secs = if guard.settings.is_paused {
+                    None
+                } else {
+                    guard
+                        .settings
+                        .frequency
+                        .interval_secs()
+                        .map(|s| now_epoch_secs() + s)
+                };
+
+                let mut protected = HashSet::new();
+                protected.insert(saved_path);
+                let cache = self.cache.clone();
+                tokio::task::spawn_blocking(move || {
+                    cache.prune_old(&protected, 8);
+                });
+                self.persist_locked(&guard);
+            }
+            Err(err_msg) => {
+                guard.error_message = Some(err_msg);
+            }
+        }
+        Self::snapshot_from(&guard)
+    }
+
     async fn fetch_and_apply_inner(
         &self,
     ) -> Result<(HubbleImage, PathBuf, String, Option<String>), String> {

@@ -40,6 +40,21 @@ const els = {
   toast: document.getElementById("toast"),
   toastText: document.getElementById("toastText"),
   toastAction: document.getElementById("toastAction"),
+  openSearchBtn: document.getElementById("openSearchBtn"),
+  searchPanel: document.getElementById("searchPanel"),
+  closeSearchBtn: document.getElementById("closeSearchBtn"),
+  searchInput: document.getElementById("searchInput"),
+  searchSpinner: document.getElementById("searchSpinner"),
+  searchChips: document.getElementById("searchChips"),
+  searchDirectBanner: document.getElementById("searchDirectBanner"),
+  searchDirectLabel: document.getElementById("searchDirectLabel"),
+  searchDirectBtn: document.getElementById("searchDirectBtn"),
+  searchGrid: document.getElementById("searchGrid"),
+  searchEmpty: document.getElementById("searchEmpty"),
+  searchEmptyTitle: document.getElementById("searchEmptyTitle"),
+  searchEmptyCopy: document.getElementById("searchEmptyCopy"),
+  searchStatus: document.getElementById("searchStatus"),
+  ceisiumLinkBtn: document.getElementById("ceisiumLinkBtn"),
 };
 
 let latestState = null;
@@ -140,6 +155,10 @@ function render(state) {
       els.galleryError.hidden = true;
     }
     markCurrentTile();
+  }
+
+  if (!els.searchPanel.hidden) {
+    markCurrentSearchTile();
   }
 }
 
@@ -457,10 +476,298 @@ els.downloadBtn.addEventListener("click", async () => {
 els.openFavoritesBtn.addEventListener("click", openGallery);
 els.closeGalleryBtn.addEventListener("click", closeGallery);
 
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !els.gallery.hidden) {
+// ---- Search ------------------------------------------------------------
+
+let catalogCache = null;
+let catalogLoading = false;
+let searchCategory = "";
+let searchDebounceTimer = null;
+let searchReqSeq = 0;
+let currentDirectId = null;
+
+function extractDirectWallpaperId(raw) {
+  const trimmed = (raw || "").trim();
+  const urlMatch = /(?:https?:\/\/(?:www\.)?spacewall\.app\/w\/|spacewall:\/\/w\/|esahubble\.org\/images\/)([a-z0-9_-]{1,48})/i.exec(
+    trimmed
+  );
+  if (urlMatch) return urlMatch[1];
+  if (/^(?:heic|potw|potm|opo|ann|stsci-h-p|hubble)[a-z0-9_-]{2,40}$/i.test(trimmed)) return trimmed;
+  return null;
+}
+
+function localSearchCatalog(query, category) {
+  const list = catalogCache?.wallpapers || [];
+  const catLower = (category || "").trim().toLowerCase();
+  const filtered = catLower
+    ? list.filter((w) => (w.categories || []).some((c) => c.toLowerCase() === catLower))
+    : list;
+  const trimmed = (query || "").trim().toLowerCase();
+  if (!trimmed) return filtered.slice(0, 30);
+
+  const directId = extractDirectWallpaperId(trimmed);
+  const tokens = trimmed.split(/\s+/).filter((t) => t.length >= 2 || /^\d+$/.test(t));
+  const scored = [];
+  for (const item of filtered) {
+    const idL = (item.id || "").toLowerCase();
+    if (directId && idL === directId.toLowerCase()) {
+      scored.push({ item, score: 1000 });
+      continue;
+    }
+    const titleL = (item.title || "").toLowerCase();
+    const objsL = (item.objects || []).join(" ").toLowerCase();
+    const catsL = (item.categories || []).join(" ").toLowerCase();
+    const constL = (item.constellation || "").toLowerCase();
+    const descL = (item.description || "").toLowerCase();
+    let score = 0;
+    if (idL === trimmed) score += 1000;
+    if (titleL.includes(trimmed)) score += 220;
+    if (objsL.includes(trimmed)) score += 260;
+    if (constL === trimmed) score += 180;
+    if (catsL.includes(trimmed)) score += 140;
+    if (descL.includes(trimmed)) score += 90;
+    let matched = 0;
+    for (const tok of tokens.length ? tokens : [trimmed]) {
+      let ts = 0;
+      if (idL.includes(tok)) ts = Math.max(ts, 90);
+      if (objsL.includes(tok)) ts = Math.max(ts, 85);
+      if (titleL.includes(tok)) ts = Math.max(ts, 75);
+      if (constL.includes(tok)) ts = Math.max(ts, 60);
+      if (catsL.includes(tok)) ts = Math.max(ts, 55);
+      if (descL.includes(tok)) ts = Math.max(ts, 28);
+      if (ts > 0) {
+        matched++;
+        score += ts;
+      }
+    }
+    if (score > 0 && matched > 0) {
+      if (tokens.length > 1 && matched === tokens.length) score += 80;
+      scored.push({ item, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 30).map((s) => s.item);
+}
+
+function renderSearchChips() {
+  if (!els.searchChips) return;
+  const topCats = (catalogCache?.categories || []).slice(0, 8);
+  const chips = [{ name: "", label: "All" }, ...topCats.map((c) => ({ name: c.name, label: c.name }))];
+  els.searchChips.replaceChildren();
+  for (const chip of chips) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "search-chip";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(searchCategory === chip.name));
+    btn.textContent = chip.label;
+    btn.addEventListener("click", () => {
+      searchCategory = chip.name;
+      for (const el of els.searchChips.children) {
+        el.setAttribute("aria-selected", String(el === btn));
+      }
+      runDesktopSearch(els.searchInput.value, true);
+    });
+    els.searchChips.appendChild(btn);
+  }
+}
+
+function renderSearchGrid(items, statusLabel) {
+  els.searchStatus.textContent = statusLabel;
+  const directId = extractDirectWallpaperId(els.searchInput.value);
+  const hasDirectMatch = directId && items.some((w) => w.id.toLowerCase() === directId.toLowerCase());
+  if (directId && !hasDirectMatch) {
+    currentDirectId = directId;
+    els.searchDirectLabel.textContent = `Detected Hubble ID: ${directId}`;
+    els.searchDirectBanner.hidden = false;
+  } else {
+    currentDirectId = null;
+    els.searchDirectBanner.hidden = true;
+  }
+
+  els.searchEmpty.hidden = items.length > 0;
+  els.searchGrid.hidden = items.length === 0;
+  els.searchGrid.replaceChildren();
+
+  for (const item of items) {
+    const tile = document.createElement("article");
+    tile.className = "fav-tile";
+    tile.dataset.id = item.id;
+
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "fav-thumb";
+    thumb.setAttribute("aria-label", `Set ${item.title} as wallpaper`);
+
+    const img = document.createElement("img");
+    img.src = item.thumbUrl || item.src || `https://cdn.esahubble.org/archives/images/thumb300y/${item.id}.jpg`;
+    img.alt = "";
+    img.loading = "lazy";
+    thumb.appendChild(img);
+
+    const overlay = document.createElement("span");
+    overlay.className = "fav-thumb-overlay";
+    overlay.textContent = "Set as Wallpaper";
+    thumb.appendChild(overlay);
+
+    const badge = document.createElement("span");
+    badge.className = "fav-badge";
+    badge.textContent = "On desktop";
+    badge.hidden = true;
+    thumb.appendChild(badge);
+
+    thumb.addEventListener("click", () => applyCatalogItem(item));
+
+    const meta = document.createElement("div");
+    meta.className = "fav-meta";
+    const copy = document.createElement("div");
+    copy.className = "fav-copy";
+    const title = document.createElement("div");
+    title.className = "fav-title";
+    title.textContent = item.title;
+    title.title = item.title;
+    const sub = document.createElement("div");
+    sub.className = "fav-sub";
+    const parts = [item.year, item.constellation, item.objects?.[0], item.width && item.height ? `${item.width}×${item.height}` : null].filter(Boolean);
+    sub.textContent = parts.join(" · ") || item.id;
+    copy.append(title, sub);
+    meta.append(copy);
+
+    tile.append(thumb, meta);
+    els.searchGrid.appendChild(tile);
+  }
+  markCurrentSearchTile();
+}
+
+function markCurrentSearchTile() {
+  const currentId = latestState?.currentImage?.id;
+  const busy = Boolean(latestState?.isLoading);
+  for (const tile of els.searchGrid.children) {
+    const isCurrent = tile.dataset.id === currentId;
+    tile.classList.toggle("is-current", isCurrent);
+    const thumb = tile.querySelector(".fav-thumb");
+    if (thumb) thumb.disabled = isCurrent || busy;
+    const badge = tile.querySelector(".fav-badge");
+    if (badge) badge.hidden = !isCurrent;
+    const overlay = tile.querySelector(".fav-thumb-overlay");
+    if (overlay) overlay.hidden = isCurrent;
+  }
+}
+
+async function applyCatalogItem(item) {
+  if (latestState?.isLoading) return;
+  closeSearchPanel();
+  const snap = await invoke("apply_catalog_wallpaper", { wallpaper: item });
+  render(snap);
+}
+
+async function ensureCatalogLoaded() {
+  if (catalogCache || catalogLoading) return;
+  catalogLoading = true;
+  els.searchStatus.textContent = "Loading Hubble catalog…";
+  try {
+    catalogCache = await invoke("get_catalog", { forceRefresh: false });
+    renderSearchChips();
+  } catch {
+    els.searchStatus.textContent = "Offline — paste a Hubble ID or try again";
+  } finally {
+    catalogLoading = false;
+  }
+}
+
+function runDesktopSearch(rawQuery, immediateRemote = false) {
+  const q = (rawQuery || "").trim();
+  const localHits = localSearchCatalog(q, searchCategory);
+  const totalCount = catalogCache?.count || 0;
+  renderSearchGrid(
+    localHits,
+    q
+      ? `${localHits.length} quick matches`
+      : `${searchCategory ? `${searchCategory} · ` : ""}${totalCount} Hubble observations`
+  );
+
+  clearTimeout(searchDebounceTimer);
+  if (!q || q.length < 2) {
+    els.searchSpinner.hidden = true;
+    return;
+  }
+
+  const seq = ++searchReqSeq;
+  const delay = immediateRemote ? 0 : 260;
+  searchDebounceTimer = setTimeout(async () => {
+    els.searchSpinner.hidden = false;
+    try {
+      const res = await invoke("search_wallpapers", {
+        query: q,
+        category: searchCategory || null,
+        limit: 30,
+      });
+      if (seq !== searchReqSeq) return;
+      const results = Array.isArray(res?.results) ? res.results : [];
+      const label =
+        res?.provider === "ceisium"
+          ? `${results.length} results via Ceisium${res.latencyMs ? ` · ${res.latencyMs}ms` : ""}`
+          : `${results.length} results`;
+      renderSearchGrid(results, label);
+    } catch {
+      // keep instant local matches
+    } finally {
+      if (seq === searchReqSeq) els.searchSpinner.hidden = true;
+    }
+  }, delay);
+}
+
+async function openSearchPanel() {
+  els.gallery.hidden = true;
+  els.searchPanel.hidden = false;
+  els.searchInput.focus();
+  await ensureCatalogLoaded();
+  runDesktopSearch(els.searchInput.value);
+}
+
+function closeSearchPanel() {
+  els.searchPanel.hidden = true;
+  els.openSearchBtn.focus();
+}
+
+els.openSearchBtn.addEventListener("click", openSearchPanel);
+els.closeSearchBtn.addEventListener("click", closeSearchPanel);
+els.searchInput.addEventListener("input", () => runDesktopSearch(els.searchInput.value));
+els.searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
     e.preventDefault();
-    closeGallery();
+    runDesktopSearch(els.searchInput.value, true);
+  }
+});
+els.searchDirectBtn.addEventListener("click", async () => {
+  if (!currentDirectId || latestState?.isLoading) return;
+  const id = currentDirectId;
+  closeSearchPanel();
+  const snap = await invoke("apply_wallpaper_by_id", { id });
+  render(snap);
+});
+els.ceisiumLinkBtn.addEventListener("click", () => {
+  invoke("open_external_link", { url: "https://ceisium.com" }).catch(() => {});
+});
+
+listen("open-search", openSearchPanel);
+
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    if (els.searchPanel.hidden) openSearchPanel();
+    else closeSearchPanel();
+    return;
+  }
+  if (e.key === "Escape") {
+    if (!els.searchPanel.hidden) {
+      e.preventDefault();
+      closeSearchPanel();
+      return;
+    }
+    if (!els.gallery.hidden) {
+      e.preventDefault();
+      closeGallery();
+    }
   }
 });
 

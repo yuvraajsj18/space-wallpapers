@@ -138,6 +138,17 @@ cat >"$INFO_PLIST" <<PLIST
   <true/>
   <key>SUScheduledCheckInterval</key>
   <integer>21600</integer>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>$BUNDLE_ID</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>spacewall</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

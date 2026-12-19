@@ -94,6 +94,20 @@
                 <div class="app-brand-title">Space Wall</div>
                 <div class="app-brand-subtitle">Wallpapers shipped from Hubble Telescope</div>
               </div>
+              <button
+                type="button"
+                class="header-search-btn"
+                id="openSearchBtn"
+                aria-label="Search Hubble wallpapers"
+                title="Search wallpapers (⌘K)"
+              >
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <span>Search</span>
+                <kbd class="kbd-hint" id="searchKbdHint">⌘K</kbd>
+              </button>
             </div>
 
             <div class="app-card preview-card">
@@ -119,8 +133,16 @@
                 </p>
                 <div class="meta-actions">
                   <a
+                    id="setInAppLink"
+                    class="text-link text-link--cta"
+                    href="spacewall://w/heic0604a"
+                    title="Set this wallpaper directly in the Space Wall desktop app"
+                  >
+                    Set in Space Wall
+                  </a>
+                  <a
                     id="detailsLink"
-                    class="text-link"
+                    class="text-link text-link--muted"
                     href="https://esahubble.org/images/heic0604a/"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -350,6 +372,64 @@
           </svg>
         </button>
       </nav>
+
+      <!-- Crawlable semantic summary hydrated on /w/<id> for search engines & Ceisium Search -->
+      <article id="wallpaperSeo" class="sr-only"></article>
+
+      <!-- Deep-link helper toast -->
+      <div class="app-toast" id="appToast" role="status" aria-live="polite" hidden>
+        <span id="appToastText">Opening in Space Wall…</span>
+        <button type="button" class="app-toast-action" id="appToastDownloadBtn">Get the app</button>
+      </div>
+
+      <!-- Search Modal (⌘K) -->
+      <div
+        class="search-overlay"
+        id="searchOverlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search Hubble wallpapers"
+        data-open="false"
+        aria-hidden="true"
+        inert
+      >
+        <div class="search-modal" id="searchModal">
+          <div class="search-input-bar">
+            <svg class="search-input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="Search nebulae, galaxies, NGC IDs, or paste a spacewall.app link…"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="spinner spinner--small" id="searchSpinner" hidden></span>
+            <button type="button" class="search-esc-btn" id="searchCloseBtn" aria-label="Close search">ESC</button>
+          </div>
+
+          <div class="search-chips" id="searchChips" role="tablist" aria-label="Filter by category"></div>
+
+          <div class="search-results" id="searchResults">
+            <div class="search-empty">Loading Hubble catalog…</div>
+          </div>
+
+          <div class="search-footer">
+            <span id="searchStatus">Hubble observation archive</span>
+            <a
+              class="ceisium-badge"
+              href="https://ceisium.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Search by <strong>Ceisium</strong> &#8599;
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/app.js"></script>
