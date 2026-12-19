@@ -1127,9 +1127,10 @@ body {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 9px;
+  padding: 0 8px 0 9px;
   border-radius: var(--radius-control);
   border: 1px solid var(--control-border);
   background: var(--secondary);
@@ -1137,9 +1138,19 @@ body {
   font: inherit;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 120ms ease, border-color 120ms ease, transform 140ms var(--ease-out);
+}
+
+.header-search-icon {
+  display: block;
+  flex: none;
+}
+
+.header-search-btn > span {
+  text-box: trim-both cap alphabetic;
 }
 
 .header-search-btn:active {
@@ -1159,14 +1170,19 @@ body {
 }
 
 .kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
   font-family: inherit;
   font-size: 10px;
   color: var(--muted-foreground);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 1px 4px;
-  line-height: 1.2;
+  padding: 0 4.5px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
 }
 
 .text-link--cta {
