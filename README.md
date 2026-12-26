@@ -63,3 +63,11 @@ cargo tauri build  # package installers
 ```
 
 Native Windows and Linux installers are also built automatically by [`.github/workflows/release-desktop.yml`](.github/workflows/release-desktop.yml).
+
+Branch and pull request builds produce unsigned installers. To build them locally, run `cargo tauri build --config tauri.ci.json` from `desktop/src-tauri`.
+
+To sign updates, push a release tag such as `v1.5.0` or run the workflow on that tag. Store `TAURI_SIGNING_PRIVATE_KEY` in the GitHub `release` environment and restrict that environment to tags matching `v*`.
+
+## License
+
+The Space Wallpapers source code uses the [MIT License](LICENSE). Hubble photographs and other third-party materials retain their own licenses and credit requirements. See the [ESA/Hubble image usage terms](https://esahubble.org/copyright/).

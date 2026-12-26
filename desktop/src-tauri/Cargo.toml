@@ -2,6 +2,7 @@
 name = "space-wallpapers-desktop"
 version = "1.4.0"
 description = "Minimal Hubble Space Telescope wallpaper app for Windows and Linux"
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 

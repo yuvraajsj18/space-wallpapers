@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-desktop:
     strategy:
@@ -19,12 +22,17 @@ jobs:
             target: windows
 
     runs-on: ${{ matrix.platform }}
+    # GitHub also restricts the release environment to tags matching v*.
+    environment:
+      name: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || 'ci' }}
+      deployment: false
     env:
-      # Zero keeps the repository default for tagged and manual release builds.
-      INSTALLER_RETENTION_DAYS: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
+      INSTALLER_RETENTION_DAYS: ${{ startsWith(github.ref, 'refs/tags/v') && '0' || '1' }}
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Linux system libraries for Tauri v2
         if: matrix.target == 'linux'
@@ -45,9 +53,15 @@ jobs:
         run: cargo test
 
       - name: Install prebuilt Tauri CLI
-        run: npm install -g @tauri-apps/cli@^2
+        run: npm install -g @tauri-apps/cli@2.13.1
 
-      - name: Build native installers
+      - name: Build unsigned installers
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        working-directory: desktop/src-tauri
+        run: tauri build --config tauri.ci.json
+
+      - name: Build and sign release installers
+        if: startsWith(github.ref, 'refs/tags/v')
         working-directory: desktop/src-tauri
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
