@@ -1,6 +1,6 @@
 [package]
 name = "space-wallpapers-desktop"
-version = "1.5.0"
+version = "1.5.1"
 description = "Minimal Hubble Space Telescope wallpaper app for Windows and Linux"
 license = "MIT"
 edition = "2021"

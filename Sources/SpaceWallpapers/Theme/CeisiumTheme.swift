@@ -137,7 +137,7 @@ struct CeisiumSecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Netflix-style crisp white primary pill CTA for Hero & Detail actions.
+/// Netflix-style crisp white primary CTA for Hero & Detail actions (sharp 7pt corners, not full pill).
 struct NetflixWhitePillButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
@@ -146,11 +146,11 @@ struct NetflixWhitePillButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 13.5, weight: .semibold))
             .foregroundStyle(Color(nsColor: NSColor(srgbRed: 0.06, green: 0.05, blue: 0.04, alpha: 1.0)))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .frame(minHeight: 38)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
             .background(
-                Capsule()
+                RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                     .fill(
                         configuration.isPressed
                             ? Color.white.opacity(0.78)
@@ -164,28 +164,28 @@ struct NetflixWhitePillButtonStyle: ButtonStyle {
     }
 }
 
-/// Netflix-style translucent glass secondary pill button ("More Info").
+/// Netflix-style translucent glass secondary button ("More Info", "Post on X").
 struct NetflixGlassPillButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13.5, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .frame(minHeight: 38)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
             .background(
-                Capsule()
+                RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                     .fill(
                         configuration.isPressed
                             ? Color.white.opacity(0.28)
-                            : (isHovering ? Color.white.opacity(0.22) : Color.white.opacity(0.15))
+                            : (isHovering ? Color.white.opacity(0.22) : Color.white.opacity(0.14))
                     )
             )
             .overlay(
-                Capsule()
+                RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
             )
             .opacity(isEnabled ? 1.0 : 0.55)
@@ -195,7 +195,7 @@ struct NetflixGlassPillButtonStyle: ButtonStyle {
     }
 }
 
-/// Netflix-style circular outline icon button (My List, Download, Share).
+/// Crisp rounded-square icon button (My List, Download, Share).
 struct NetflixCircleIconButtonStyle: ButtonStyle {
     var isActive: Bool = false
     var activeColor: Color = CeisiumTheme.copperGlow
@@ -207,21 +207,21 @@ struct NetflixCircleIconButtonStyle: ButtonStyle {
             .foregroundStyle(isActive ? activeColor : Color.white.opacity(0.92))
             .frame(width: 36, height: 36)
             .background(
-                Circle()
+                RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                     .fill(
                         configuration.isPressed
                             ? Color.white.opacity(0.24)
-                            : (isHovering ? Color.white.opacity(0.16) : Color.black.opacity(0.42))
+                            : (isHovering ? Color.white.opacity(0.16) : Color.black.opacity(0.45))
                     )
             )
             .overlay(
-                Circle()
+                RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                     .strokeBorder(
-                        isActive ? activeColor.opacity(0.75) : Color.white.opacity(isHovering ? 0.65 : 0.32),
-                        lineWidth: 1.25
+                        isActive ? activeColor.opacity(0.75) : Color.white.opacity(isHovering ? 0.55 : 0.24),
+                        lineWidth: 1
                     )
             )
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .onHover { isHovering = $0 }
     }

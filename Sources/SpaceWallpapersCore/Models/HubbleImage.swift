@@ -74,6 +74,10 @@ public struct HubbleImage: Codable, Equatable, Hashable, Identifiable, Sendable 
         return nil
     }
 
+    public var displayObjectType: String? {
+        HubbleObjectTypeFormatter.format(objectType)
+    }
+
     public var qualityBadge: String? {
         guard let width, let height, width > 0, height > 0 else { return nil }
         if width >= 3840 || height >= 2160 { return "4K UHD" }
@@ -102,5 +106,60 @@ public struct HubbleImage: Codable, Equatable, Hashable, Identifiable, Sendable 
     public var resolutionLabel: String? {
         guard let width, let height, width > 0, height > 0 else { return nil }
         return "\(width) × \(height)"
+    }
+}
+
+public enum HubbleObjectTypeFormatter {
+    private static let domainPrefixes = [
+        "Local Universe", "Milky Way", "Early Universe", "Solar System", "Unspecified"
+    ]
+    private static let noiseSegments: Set<String> = [
+        "local universe", "milky way", "early universe", "solar system", "unspecified",
+        "type", "appearance", "grouping", "activity", "circumstellar material", "agn"
+    ]
+
+    /// Converts raw ESA/Hubble colon-separated taxonomy paths like
+    /// `"Local Universe : Galaxy : Type : Spiral"` into `"Spiral Galaxy"`.
+    public static func format(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard trimmed.contains(":") else { return trimmed }
+
+        var primary = trimmed
+        for prefix in domainPrefixes {
+            let needle = " \(prefix) :"
+            if let range = primary.range(of: needle, options: .caseInsensitive),
+               range.lowerBound > primary.startIndex {
+                primary = String(primary[..<range.lowerBound])
+            }
+        }
+
+        let parts = primary
+            .split(separator: ":")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !noiseSegments.contains($0.lowercased()) }
+
+        guard !parts.isEmpty else { return trimmed }
+        if parts.count == 1 { return parts[0] }
+
+        let base = parts[0]
+        let baseLower = base.lowercased()
+        let detail = parts[1]
+        let detailLower = detail.lowercased()
+
+        if detailLower.contains("remnant") || detailLower.contains("nebula") || detailLower.contains("galaxy") || detailLower.contains("quasar") {
+            return detail
+        }
+        if baseLower == "star", detailLower == "cluster" {
+            if parts.count >= 3 {
+                return "\(parts[2]) Star Cluster"
+            }
+            return "Star Cluster"
+        }
+        if ["galaxy", "nebula", "star", "planet"].contains(baseLower) {
+            return "\(detail) \(base)"
+        }
+        return parts.prefix(2).joined(separator: " · ")
     }
 }

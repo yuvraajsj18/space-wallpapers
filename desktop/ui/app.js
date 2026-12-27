@@ -132,6 +132,40 @@ function qualityBadge(w, h) {
   return "HD";
 }
 
+function formatObjectType(raw) {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !trimmed.includes(":")) return trimmed || null;
+  let primary = trimmed;
+  for (const prefix of ["Local Universe", "Milky Way", "Early Universe", "Solar System", "Unspecified"]) {
+    const idx = primary.toLowerCase().indexOf(` ${prefix.toLowerCase()} :`);
+    if (idx > 0) primary = primary.slice(0, idx);
+  }
+  const noise = new Set([
+    "local universe", "milky way", "early universe", "solar system", "unspecified",
+    "type", "appearance", "grouping", "activity", "circumstellar material", "agn",
+  ]);
+  const parts = primary
+    .split(":")
+    .map((s) => s.trim())
+    .filter((s) => s && !noise.has(s.toLowerCase()));
+  if (parts.length === 0) return trimmed;
+  if (parts.length === 1) return parts[0];
+  const [base, detail, third] = parts;
+  const baseL = base.toLowerCase();
+  const detailL = detail.toLowerCase();
+  if (detailL.includes("remnant") || detailL.includes("nebula") || detailL.includes("galaxy") || detailL.includes("quasar")) {
+    return detail;
+  }
+  if (baseL === "star" && detailL === "cluster") {
+    return third ? `${third} Star Cluster` : "Star Cluster";
+  }
+  if (["galaxy", "nebula", "star", "planet"].includes(baseL)) {
+    return `${detail} ${base}`;
+  }
+  return parts.slice(0, 2).join(" · ");
+}
+
 function frequencyShortLabel(freq) {
   switch (freq) {
     case "manual": return "Manual";
@@ -276,7 +310,7 @@ function render(state) {
       pill.textContent = img.objects[0];
       els.heroMetaStrip.appendChild(pill);
     }
-    const textParts = [img.objectType, img.constellation, img.dateCaptured].filter(Boolean);
+    const textParts = [formatObjectType(img.objectType), img.constellation, img.dateCaptured].filter(Boolean);
     textParts.forEach((part, idx) => {
       if (idx > 0) {
         const sep = document.createElement("span");
@@ -300,8 +334,10 @@ function render(state) {
     els.heroDescription.textContent =
       img.summary ||
       "Verified full-resolution Hubble Space Telescope observation from the official ESA/Hubble archive.";
-    els.creditRow.textContent = img.credit;
-    els.creditRow.hidden = false;
+    if (els.creditRow) {
+      els.creditRow.textContent = img.credit;
+      els.creditRow.hidden = true;
+    }
 
     const hasFile = Boolean(state.currentLocalFile);
     els.heroMoreInfoBtn.hidden = false;
@@ -319,7 +355,7 @@ function render(state) {
     els.imageTitle.textContent = "Hubble Space Telescope";
     els.heroDescription.textContent =
       "Real high-resolution photographs from the ESA/Hubble archive, personally curated on your device.";
-    els.creditRow.hidden = true;
+    if (els.creditRow) els.creditRow.hidden = true;
     els.heroMoreInfoBtn.hidden = true;
     els.favoriteBtn.hidden = true;
     els.downloadBtn.hidden = true;
@@ -499,7 +535,7 @@ function buildCatalogCard(item, matchPct = null) {
 
   const obj = document.createElement("div");
   obj.className = "rail-obj";
-  const parts = [item.objects?.[0], item.objectType || item.categories?.[0], item.constellation].filter(Boolean);
+  const parts = [item.objects?.[0], formatObjectType(item.objectType) || item.categories?.[0], item.constellation].filter(Boolean);
   obj.textContent = parts.join(" · ") || item.year || item.id;
   meta.append(title, obj);
 
@@ -602,7 +638,7 @@ function buildFavoriteCard(fav) {
   title.textContent = imgData.title;
   const sub = document.createElement("div");
   sub.className = "rail-obj";
-  sub.textContent = imgData.objects?.[0] || imgData.objectType || "Saved Favorite";
+  sub.textContent = imgData.objects?.[0] || formatObjectType(imgData.objectType) || "Saved Favorite";
   meta.append(title, sub);
 
   card.append(thumb, meta);
@@ -726,7 +762,7 @@ function renderDetailModal() {
   els.modalFacts.replaceChildren();
   const facts = [
     ["Object", item.objects.join(", ")],
-    ["Type", item.objectType],
+    ["Type", formatObjectType(item.objectType)],
     ["Constellation", item.constellation],
     ["Categories", item.categories.join(", ")],
     ["Archive ID", item.id],

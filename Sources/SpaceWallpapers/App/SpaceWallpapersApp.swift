@@ -89,7 +89,7 @@ struct SpaceWallpapersApp: App {
                     }
                 }
         }
-        .defaultSize(width: 960, height: 700)
+        .defaultSize(width: 1320, height: 860)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {

@@ -31,7 +31,7 @@ struct InspectableWallpaper: Identifiable, Equatable {
         self.width = enriched.width
         self.height = enriched.height
         self.objects = enriched.objects ?? []
-        self.objectType = enriched.objectType
+        self.objectType = enriched.displayObjectType
         self.constellation = enriched.constellation
         self.categories = enriched.categories ?? []
         self.previewURL = catalogFallback?.thumbnailURL ?? enriched.fallbackImageURL ?? enriched.imageURL
@@ -50,7 +50,7 @@ struct InspectableWallpaper: Identifiable, Equatable {
         self.width = catalogItem.width
         self.height = catalogItem.height
         self.objects = catalogItem.objects ?? []
-        self.objectType = catalogItem.objectType
+        self.objectType = catalogItem.displayObjectType
         self.constellation = catalogItem.constellation
         self.categories = catalogItem.categories ?? []
         self.previewURL = catalogItem.src.flatMap(URL.init(string:)) ?? catalogItem.thumbnailURL
@@ -132,7 +132,7 @@ struct WallpaperDetailSheet: View {
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(.white)
                                     .frame(width: 32, height: 32)
-                                    .background(Circle().fill(Color.black.opacity(0.68)))
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.68)))
                             }
                             .buttonStyle(.plain)
                             .keyboardShortcut(.escape, modifiers: [])
@@ -164,9 +164,9 @@ struct WallpaperDetailSheet: View {
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(.white)
                                 }
-                                .padding(.horizontal, 16)
-                                .frame(height: 38)
-                                .background(Capsule().fill(Color.white.opacity(0.14)))
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous).fill(Color.white.opacity(0.14)))
                             } else {
                                 Button {
                                     applyThisWallpaper()
@@ -222,13 +222,23 @@ struct WallpaperDetailSheet: View {
 
                             if let hubble = item.hubbleImage, let xURL = hubble.xPostURL {
                                 Link(destination: xURL) {
-                                    Text("Post on X")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(0.9))
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 36)
-                                        .background(Capsule().fill(Color.black.opacity(0.45)))
-                                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+                                    HStack(spacing: 5) {
+                                        Text("Post on X")
+                                        Image(systemName: "arrow.up.right")
+                                            .font(.system(size: 10.5, weight: .bold))
+                                    }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 36)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                            .fill(Color.white.opacity(0.14))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }

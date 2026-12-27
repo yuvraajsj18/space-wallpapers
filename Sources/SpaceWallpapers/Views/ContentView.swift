@@ -48,7 +48,8 @@ struct ContentView: View {
                 mainCinemaShell
             }
         }
-        .frame(minWidth: 780, idealWidth: 960, minHeight: 580, idealHeight: 700)
+        .frame(minWidth: 960, idealWidth: 1320, minHeight: 680, idealHeight: 860)
+        .background(CinemaWindowSizer())
         .background(CeisiumTheme.cinemaBackground)
         .tint(CeisiumTheme.copperGlow)
         .preferredColorScheme(.dark)
@@ -156,8 +157,8 @@ struct ContentView: View {
                     .frame(width: 196)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(CeisiumTheme.cinemaSurface))
-                    .overlay(Capsule().strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous).fill(CeisiumTheme.cinemaSurface))
+                    .overlay(RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous).strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -179,18 +180,18 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(CeisiumTheme.cinemaSurface))
-                .overlay(Capsule().strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous).fill(CeisiumTheme.cinemaSurface))
+                .overlay(RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous).strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .popover(isPresented: $showSchedulePopover, arrowEdge: .bottom) {
-                SettingsCard(store: store) {
+                SettingsCard(store: store, inPopover: true) {
                     showSchedulePopover = false
                     store.reopenTasteOnboarding()
                 }
-                .frame(width: 356)
-                .padding(12)
-                .background(CeisiumTheme.cinemaBackground)
+                .frame(width: 360)
+                .padding(.vertical, 4)
+                .background(CeisiumTheme.cinemaSurface)
                 .preferredColorScheme(.dark)
             }
         }
@@ -207,10 +208,10 @@ struct ContentView: View {
             Text(label)
                 .font(.system(size: 12.5, weight: active ? .semibold : .medium))
                 .foregroundStyle(active ? .white : CeisiumTheme.cinemaMuted)
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    Capsule()
+                    RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
                         .fill(active ? Color.white.opacity(0.14) : Color.clear)
                 )
         }
@@ -338,8 +339,8 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.black.opacity(0.58)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.58)))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
 
                     Spacer()
 
@@ -442,13 +443,37 @@ struct ContentView: View {
                                 }
                             }
 
+                            if let xURL = image.xPostURL {
+                                Link(destination: xURL) {
+                                    HStack(spacing: 5) {
+                                        Text("Post on X")
+                                        Image(systemName: "arrow.up.right")
+                                            .font(.system(size: 10.5, weight: .bold))
+                                    }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 36)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                            .fill(Color.white.opacity(0.14))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .help("Open an editable post on X")
+                            }
+
                             Link(destination: image.detailsURL) {
                                 HStack(spacing: 4) {
                                     Text("ESA/Hubble")
                                     Image(systemName: "arrow.up.right")
-                                        .font(.system(size: 10, weight: .bold))
+                                        .font(.system(size: 10.5, weight: .bold))
                                 }
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(CeisiumTheme.copperGlow)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 6)
@@ -461,29 +486,6 @@ struct ContentView: View {
                 }
 
                 Spacer(minLength: 8)
-
-                if let image {
-                    VStack(alignment: .trailing, spacing: 5) {
-                        if let xURL = image.xPostURL {
-                            Link(destination: xURL) {
-                                Text("Post on X ↗")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.85))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Capsule().fill(Color.black.opacity(0.52)))
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Text(image.credit)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Color.white.opacity(0.62))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 210, alignment: .trailing)
-                    }
-                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 22)
@@ -510,12 +512,12 @@ struct ContentView: View {
                 Text(primaryObj)
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(CeisiumTheme.primary.opacity(0.85)))
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(CeisiumTheme.primary.opacity(0.88)))
             }
 
-            if let objectType = image?.objectType, !objectType.isEmpty {
+            if let objectType = image?.displayObjectType, !objectType.isEmpty {
                 Text(objectType)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.88))
@@ -577,17 +579,17 @@ struct ContentView: View {
                     Image(systemName: store.settings.isPaused ? "play.fill" : "pause.fill")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.white.opacity(0.16)))
+                        .frame(width: 22, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.16)))
                 }
                 .buttonStyle(.plain)
                 .help(store.settings.isPaused ? "Resume auto-change" : "Pause auto-change")
             }
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(Color.black.opacity(0.58)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.58)))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
     }
 
     // MARK: - My List Horizontal Rail (on Home)
@@ -758,7 +760,7 @@ private struct NetflixCatalogCard: View {
         if let firstObj = item.objects?.first, !firstObj.isEmpty {
             parts.append(firstObj)
         }
-        if let ot = item.objectType, !ot.isEmpty {
+        if let ot = item.displayObjectType, !ot.isEmpty {
             parts.append(ot)
         } else if let cat = item.categories?.first, !cat.isEmpty {
             parts.append(cat)
@@ -789,14 +791,14 @@ private struct NetflixCatalogCard: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Capsule().fill(CeisiumTheme.copperGlow))
+                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(CeisiumTheme.copperGlow))
                         } else if let matchPercent {
                             Text("\(matchPercent)% Match")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(CeisiumTheme.matchGreen)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Capsule().fill(Color.black.opacity(0.68)))
+                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.black.opacity(0.72)))
                         }
                         Spacer()
                     }
@@ -913,7 +915,7 @@ private struct NetflixFavoriteRailCard: View {
                     .foregroundStyle(CeisiumTheme.cinemaForeground)
                     .lineLimit(1)
 
-                Text(enrichedImage.primaryObjectName ?? enrichedImage.objectType ?? "Saved Favorite")
+                Text(enrichedImage.primaryObjectName ?? enrichedImage.displayObjectType ?? "Saved Favorite")
                     .font(.system(size: 10.5))
                     .foregroundStyle(CeisiumTheme.cinemaMuted)
                     .lineLimit(1)
@@ -931,5 +933,46 @@ private struct NetflixFavoriteRailCard: View {
         .scaleEffect(isHovering ? 1.02 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovering)
         .onHover { isHovering = $0 }
+    }
+}
+
+/// One-time cinema window resize so upgrading users from v1.4/1.5.0 don't get stuck with a tiny saved frame.
+private struct CinemaWindowSizer: NSViewRepresentable {
+    private static let sizedKey = "space_wallpapers.cinema_window_sized.v2"
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            Self.expandWindowIfNeeded(for: view)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            Self.expandWindowIfNeeded(for: nsView)
+        }
+    }
+
+    @MainActor
+    private static func expandWindowIfNeeded(for view: NSView) {
+        guard let window = view.window else { return }
+        guard !UserDefaults.standard.bool(forKey: sizedKey) else { return }
+        UserDefaults.standard.set(true, forKey: sizedKey)
+
+        let screen = window.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let targetWidth = min(1360, max(1120, visible.width * 0.85))
+        let targetHeight = min(880, max(760, visible.height * 0.86))
+
+        if window.frame.width < targetWidth - 40 || window.frame.height < targetHeight - 40 {
+            let newX = visible.origin.x + (visible.width - targetWidth) / 2.0
+            let newY = visible.origin.y + (visible.height - targetHeight) / 2.0
+            window.setFrame(
+                NSRect(x: newX.rounded(), y: newY.rounded(), width: targetWidth.rounded(), height: targetHeight.rounded()),
+                display: true,
+                animate: false
+            )
+        }
     }
 }

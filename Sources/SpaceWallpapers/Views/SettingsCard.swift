@@ -3,25 +3,14 @@ import SwiftUI
 
 struct SettingsCard: View {
     let store: WallpaperStore
+    var inPopover: Bool = false
     var onRefineTaste: (() -> Void)? = nil
 
-    private var frequencyBinding: Binding<ChangeFrequency> {
-        Binding(
-            get: { store.settings.frequency },
-            set: { store.updateFrequency($0) }
-        )
-    }
-
-    private var displayScopeBinding: Binding<DisplayScope> {
-        Binding(
-            get: { store.settings.displayScope },
-            set: { store.updateDisplayScope($0) }
-        )
-    }
+    private let controlWidth: CGFloat = 140
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Change wallpaper")
                         .font(.system(size: 13, weight: .medium))
@@ -31,17 +20,26 @@ struct SettingsCard: View {
                         .foregroundStyle(CeisiumTheme.cinemaMuted)
                 }
 
-                Spacer(minLength: 12)
+                Spacer(minLength: 8)
 
-                Picker("Change wallpaper", selection: frequencyBinding) {
+                Menu {
                     ForEach(ChangeFrequency.allCases) { option in
-                        Text(option.displayName).tag(option)
+                        Button {
+                            store.updateFrequency(option)
+                        } label: {
+                            if store.settings.frequency == option {
+                                Label(option.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(option.displayName)
+                            }
+                        }
                     }
+                } label: {
+                    uniformMenuLabel(store.settings.frequency.displayName)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(CeisiumTheme.copperGlow)
-                .frame(width: 146)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .frame(width: controlWidth)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -50,7 +48,7 @@ struct SettingsCard: View {
                 .overlay(CeisiumTheme.cinemaBorder)
                 .padding(.horizontal, 14)
 
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Displays")
                         .font(.system(size: 13, weight: .medium))
@@ -60,17 +58,26 @@ struct SettingsCard: View {
                         .foregroundStyle(CeisiumTheme.cinemaMuted)
                 }
 
-                Spacer(minLength: 12)
+                Spacer(minLength: 8)
 
-                Picker("Displays", selection: displayScopeBinding) {
+                Menu {
                     ForEach(DisplayScope.allCases) { scope in
-                        Text(scope.displayName).tag(scope)
+                        Button {
+                            store.updateDisplayScope(scope)
+                        } label: {
+                            if store.settings.displayScope == scope {
+                                Label(scope.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(scope.displayName)
+                            }
+                        }
                     }
+                } label: {
+                    uniformMenuLabel(store.settings.displayScope.displayName)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(CeisiumTheme.copperGlow)
-                .frame(width: 146)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .frame(width: controlWidth)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -80,28 +87,39 @@ struct SettingsCard: View {
                     .overlay(CeisiumTheme.cinemaBorder)
                     .padding(.horizontal, 14)
 
-                HStack {
+                HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Auto-rotation")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(CeisiumTheme.cinemaForeground)
-                        Text(store.settings.isPaused ? "Paused until you resume" : "75% tailored to your taste · 25% discovery")
+                        Text(store.settings.isPaused ? "Paused until you resume" : "75% tailored · 25% discovery")
                             .font(.system(size: 11))
                             .foregroundStyle(CeisiumTheme.cinemaMuted)
                     }
 
-                    Spacer(minLength: 12)
+                    Spacer(minLength: 8)
 
                     Button {
                         store.togglePaused()
                     } label: {
-                        Label(
-                            store.settings.isPaused ? "Resume" : "Pause",
-                            systemImage: store.settings.isPaused ? "play.fill" : "pause.fill"
+                        HStack(spacing: 6) {
+                            Image(systemName: store.settings.isPaused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text(store.settings.isPaused ? "Resume" : "Pause")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(CeisiumTheme.cinemaForeground)
+                        .frame(width: controlWidth, height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                .fill(CeisiumTheme.cinemaElevated)
                         )
-                        .font(.system(size: 12, weight: .medium))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                                .strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1)
+                        )
                     }
-                    .buttonStyle(CeisiumSecondaryButtonStyle())
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
@@ -113,7 +131,7 @@ struct SettingsCard: View {
                     .padding(.horizontal, 14)
 
                 Button(action: onRefineTaste) {
-                    HStack {
+                    HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Refine your taste")
                                 .font(.system(size: 13, weight: .medium))
@@ -134,11 +152,36 @@ struct SettingsCard: View {
                 .padding(.vertical, 11)
             }
         }
-        .background(CeisiumTheme.cinemaSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CeisiumTheme.cardRadius, style: .continuous))
+        .background(inPopover ? Color.clear : CeisiumTheme.cinemaSurface)
+        .clipShape(RoundedRectangle(cornerRadius: inPopover ? 0 : CeisiumTheme.cardRadius, style: .continuous))
+        .overlay {
+            if !inPopover {
+                RoundedRectangle(cornerRadius: CeisiumTheme.cardRadius, style: .continuous)
+                    .strokeBorder(CeisiumTheme.cinemaBorder, lineWidth: 1)
+            }
+        }
+    }
+
+    private func uniformMenuLabel(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(CeisiumTheme.cinemaForeground)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(CeisiumTheme.cinemaMuted)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: controlWidth, height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                .fill(CeisiumTheme.cinemaElevated)
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: CeisiumTheme.cardRadius, style: .continuous)
-                .strokeBorder(CeisiumTheme.cinemaBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: CeisiumTheme.controlRadius, style: .continuous)
+                .strokeBorder(CeisiumTheme.cinemaControlBorder, lineWidth: 1)
         )
     }
 }
