@@ -50,7 +50,7 @@ public final class CatalogService: WallpaperCatalogFetching, @unchecked Sendable
         let url = baseURL.appendingPathComponent("api/catalog.json")
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
-        request.setValue("SpaceWallpapers/1.4 (macOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("SpaceWallpapers/1.5 (macOS)", forHTTPHeaderField: "User-Agent")
         if let cachedETag, !cachedETag.isEmpty {
             request.setValue(cachedETag, forHTTPHeaderField: "If-None-Match")
         }
@@ -105,7 +105,7 @@ public final class CatalogService: WallpaperCatalogFetching, @unchecked Sendable
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
-        request.setValue("SpaceWallpapers/1.4 (macOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("SpaceWallpapers/1.5 (macOS)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {

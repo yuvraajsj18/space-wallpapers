@@ -120,7 +120,12 @@ public struct CatalogWallpaper: Codable, Equatable, Hashable, Identifiable, Send
             fallbackImageURL: resolvedFallback,
             detailsURL: details,
             width: width,
-            height: height
+            height: height,
+            summary: description,
+            objects: objects,
+            objectType: objectType,
+            constellation: constellation,
+            categories: categories
         )
     }
 }

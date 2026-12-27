@@ -370,6 +370,8 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
             fallbackURL = candidate.fallbackImageURL
         }
 
+        let objectMetadata = extractObjectMetadata(from: html)
+
         return HubbleImage(
             id: candidate.id,
             title: candidate.title,
@@ -379,7 +381,12 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
             fallbackImageURL: fallbackURL,
             detailsURL: candidate.detailsURL,
             width: candidate.width,
-            height: candidate.height
+            height: candidate.height,
+            summary: objectMetadata.summary ?? candidate.summary,
+            objects: objectMetadata.objects ?? candidate.objects,
+            objectType: objectMetadata.objectType ?? candidate.objectType,
+            constellation: objectMetadata.constellation ?? candidate.constellation,
+            categories: objectMetadata.categories ?? candidate.categories
         )
     }
 
@@ -432,6 +439,7 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
             .first { variants.contains($0) && !primaryURL.absoluteString.contains("/\($0)/") }
         let fallbackURL = preferredFallbackVariant.flatMap(cdn) ?? cdn("wallpaper5")
         let year = extractYear(potw: extractInfoField("Release date:", from: html), archiveID: id)
+        let objectMetadata = extractObjectMetadata(from: html)
 
         return HubbleImage(
             id: id,
@@ -442,8 +450,118 @@ public struct HubbleAPIClient: HubbleImageFetching, Sendable {
             fallbackImageURL: fallbackURL,
             detailsURL: detailsURL,
             width: selectedWidth,
-            height: selectedHeight
+            height: selectedHeight,
+            summary: objectMetadata.summary,
+            objects: objectMetadata.objects,
+            objectType: objectMetadata.objectType,
+            constellation: objectMetadata.constellation,
+            categories: objectMetadata.categories
         )
+    }
+
+    private struct ExtractedObjectMetadata {
+        let summary: String?
+        let objects: [String]?
+        let objectType: String?
+        let constellation: String?
+        let categories: [String]?
+    }
+
+    private static func extractObjectMetadata(from html: String) -> ExtractedObjectMetadata {
+        let aboutObject = extractSectionHTML(heading: "About the Object", from: html) ?? ""
+        let objects = extractListField("Name:", from: aboutObject)
+        let objectType = extractInfoField("Type:", from: aboutObject).flatMap { $0.isEmpty ? nil : $0 }
+        let constellation = extractInfoField("Constellation:", from: aboutObject).flatMap { $0.isEmpty ? nil : $0 }
+        let categories = extractListField("Category:", from: aboutObject)
+        let summary = extractCaptionDescription(from: html)
+
+        return ExtractedObjectMetadata(
+            summary: summary,
+            objects: objects.isEmpty ? nil : objects,
+            objectType: objectType,
+            constellation: constellation,
+            categories: categories.isEmpty ? nil : categories
+        )
+    }
+
+    private static func extractSectionHTML(heading: String, from html: String) -> String? {
+        let pattern = #"<h3>\s*"# + NSRegularExpression.escapedPattern(for: heading)
+            + #"\s*</h3>([\s\S]*?)(?:<hr|<h3>|</div>\s*</div>|$)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..<html.endIndex, in: html)),
+              match.numberOfRanges >= 2,
+              let range = Range(match.range(at: 1), in: html) else {
+            return nil
+        }
+        return String(html[range])
+    }
+
+    private static func extractListField(_ label: String, from sectionHTML: String) -> [String] {
+        guard !sectionHTML.isEmpty else { return [] }
+        let pattern = #"<(?:td|th)[^>]*class="title"[^>]*>\s*"#
+            + NSRegularExpression.escapedPattern(for: label)
+            + #"\s*</(?:td|th)>\s*<td[^>]*>([\s\S]*?)</td>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: sectionHTML, range: NSRange(sectionHTML.startIndex..<sectionHTML.endIndex, in: sectionHTML)),
+              match.numberOfRanges >= 2,
+              let range = Range(match.range(at: 1), in: sectionHTML) else {
+            return []
+        }
+        let cellHTML = String(sectionHTML[range])
+        var items: [String] = []
+        if let anchorRegex = try? NSRegularExpression(pattern: #"<a[^>]*>([\s\S]*?)</a>"#, options: [.caseInsensitive]) {
+            let matches = anchorRegex.matches(in: cellHTML, range: NSRange(cellHTML.startIndex..<cellHTML.endIndex, in: cellHTML))
+            for m in matches where m.numberOfRanges >= 2 {
+                if let r = Range(m.range(at: 1), in: cellHTML) {
+                    let cleaned = stripHTML(String(cellHTML[r]))
+                    if !cleaned.isEmpty && !items.contains(cleaned) {
+                        items.append(cleaned)
+                    }
+                }
+            }
+        }
+        if !items.isEmpty { return items }
+
+        let parts = cellHTML
+            .replacingOccurrences(of: #"<br\s*/?>"#, with: ",", options: [.regularExpression, .caseInsensitive])
+            .split(separator: ",")
+            .map { stripHTML(String($0)) }
+            .filter { !$0.isEmpty }
+        var deduped: [String] = []
+        for part in parts where !deduped.contains(part) {
+            deduped.append(part)
+        }
+        return deduped
+    }
+
+    private static func extractCaptionDescription(from html: String) -> String? {
+        guard let archiveRange = html.range(of: #"class="archive-image"#, options: .caseInsensitive),
+              let creditRange = html.range(of: #"<strong>\s*Credit:\s*</strong>"#, options: [.regularExpression, .caseInsensitive]),
+              creditRange.lowerBound > archiveRange.lowerBound else {
+            return nil
+        }
+        let slice = String(html[archiveRange.lowerBound..<creditRange.lowerBound])
+        guard let pRegex = try? NSRegularExpression(pattern: #"<p[^>]*>([\s\S]*?)</p>"#, options: [.caseInsensitive]) else {
+            return nil
+        }
+        let matches = pRegex.matches(in: slice, range: NSRange(slice.startIndex..<slice.endIndex, in: slice))
+        let paragraphs = matches.compactMap { m -> String? in
+            guard m.numberOfRanges >= 2, let r = Range(m.range(at: 1), in: slice) else { return nil }
+            let text = stripHTML(String(slice[r]))
+            return text.count > 20 ? text : nil
+        }
+        guard !paragraphs.isEmpty else { return nil }
+        var combined = paragraphs.joined(separator: " ")
+        if combined.count > 650 {
+            let cut = String(combined.prefix(650))
+            if let dotIdx = cut.range(of: ". ", options: .backwards)?.lowerBound,
+               cut.distance(from: cut.startIndex, to: dotIdx) > 200 {
+                combined = String(cut[...dotIdx])
+            } else {
+                combined = cut.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+            }
+        }
+        return combined
     }
 
     private static func extractHeadingTitle(from html: String) -> String? {

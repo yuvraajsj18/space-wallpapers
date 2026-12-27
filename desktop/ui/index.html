@@ -7,194 +7,364 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <header class="header">
-        <img class="brand-icon" src="icon.png" alt="" width="28" height="28" />
-        <div class="brand-copy">
-          <h1>Space Wall</h1>
-          <p>Wallpapers shipped from Hubble Telescope</p>
+    <!-- Netflix-style Cold-Start Taste Onboarding ("Select 3 you like") -->
+    <section class="onboarding" id="onboardingView" hidden>
+      <header class="onboarding-topbar">
+        <div class="brand-lockup">
+          <img class="brand-icon" src="icon.png" alt="" width="24" height="24" />
+          <span class="brand-wordmark">SPACE WALL</span>
         </div>
-        <button type="button" class="header-search-btn" id="openSearchBtn" title="Search Hubble wallpapers (Ctrl+K)">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.75"></circle>
-            <path d="M10.5 10.5 14 14"></path>
-          </svg>
-          <span>Search</span>
+        <button type="button" class="text-link text-link--muted" id="skipOnboardingBtn">
+          Skip for now
         </button>
       </header>
 
-      <section class="card preview-card">
-        <div class="preview-frame" id="previewFrame">
-          <img id="previewImg" alt="Current Hubble wallpaper" hidden />
-          <div class="preview-placeholder" id="previewPlaceholder">
-            <span class="spinner" id="placeholderSpinner" hidden></span>
-            <p id="placeholderText">No wallpaper applied yet</p>
-          </div>
-          <div class="updating-pill" id="updatingPill" hidden>
-            <span class="spinner spinner--small"></span>
-            <span>Updating</span>
-          </div>
-        </div>
-
-        <div class="preview-meta">
-          <h2 id="imageTitle">Hubble Space Telescope</h2>
-          <p class="meta-row" id="metaRow">
-            Real high-resolution photographs from the ESA/Hubble archive.
+      <div class="onboarding-body">
+        <aside class="onboarding-intro">
+          <span class="eyebrow">PERSONALIZE YOUR SKY</span>
+          <h1>Select 3 you like.</h1>
+          <p class="onboarding-copy">
+            This helps Space Wall learn the nebulae, galaxies, and deep-space views you love — keeping ~75% tailored to your taste and ~25% fresh cosmic discoveries.
           </p>
-          <p class="credit-row" id="creditRow" hidden></p>
-          <div class="meta-actions" id="metaActions" hidden>
-            <button type="button" class="text-link" id="openDetailsBtn">
-              ESA/Hubble ↗
-            </button>
-            <button type="button" class="text-link text-link--muted" id="revealFileBtn">
-              Reveal File
-            </button>
-            <span class="meta-spacer"></span>
-            <button type="button" class="icon-btn" id="downloadBtn" title="Download full resolution to your Downloads folder" aria-label="Download full resolution">
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>
-            </button>
-            <button type="button" class="icon-btn" id="favoriteBtn" title="Save to Favorites" aria-label="Save to Favorites" aria-pressed="false">
-              <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-            </button>
+
+          <div class="onboarding-progress">
+            <div class="progress-bars" id="onboardingProgressBars">
+              <span class="progress-bar"></span>
+              <span class="progress-bar"></span>
+              <span class="progress-bar"></span>
+            </div>
+            <p class="progress-caption" id="onboardingProgressText">0 of 3 minimum chosen</p>
           </div>
-        </div>
-      </section>
 
-      <section class="action-row">
-        <button type="button" class="btn btn-primary" id="nextBtn">
-          <span class="spinner spinner--small spinner--light" id="nextSpinner" hidden></span>
-          <span id="nextBtnLabel">Next Wallpaper</span>
-        </button>
-        <button type="button" class="btn btn-secondary" id="openFavoritesBtn" title="Open your saved wallpapers">
-          <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-          <span>Favorites</span>
-          <span class="chip-count" id="favoritesCount" hidden></span>
-        </button>
-        <button type="button" class="btn btn-secondary" id="pauseBtn" hidden>
-          Pause
-        </button>
-      </section>
-
-      <section class="card settings-card">
-        <div class="setting-row">
-          <div class="setting-copy">
-            <label for="frequencySelect">Change wallpaper</label>
-            <p>How often to fetch a new photo</p>
+          <div class="onboarding-privacy">
+            <strong>100% private &amp; on-device</strong>
+            <p>Your taste adapts silently as you favorite, download, or skip wallpapers.</p>
           </div>
-          <div class="select-wrap">
-            <select id="frequencySelect" class="select">
-              <option value="manual">Manual only</option>
-              <option value="every5Minutes">Every 5 minutes</option>
-              <option value="every15Minutes">Every 15 minutes</option>
-              <option value="hourly">Every hour</option>
-              <option value="daily">Daily</option>
-            </select>
-            <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 6.25L8 3.25L11 6.25"></path>
-              <path d="M5 9.75L8 12.75L11 9.75"></path>
-            </svg>
-          </div>
-        </div>
+        </aside>
 
-        <div class="divider"></div>
-
-        <div class="setting-row">
-          <div class="setting-copy">
-            <label for="displaySelect">Displays</label>
-            <p>Where the wallpaper is applied</p>
-          </div>
-          <div class="select-wrap">
-            <select id="displaySelect" class="select">
-              <option value="allDisplays">All displays</option>
-              <option value="mainDisplay">Main display</option>
-            </select>
-            <svg class="select-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 6.25L8 3.25L11 6.25"></path>
-              <path d="M5 9.75L8 12.75L11 9.75"></path>
-            </svg>
-          </div>
-        </div>
-      </section>
-
-      <section class="update-banner" id="updateBanner" hidden>
-        <div class="update-copy">
-          <strong id="updateTitle">Update available</strong>
-          <p id="updateSub">Ready to install</p>
-        </div>
-        <button type="button" class="btn btn-primary btn-compact" id="installUpdateBtn">
-          Install &amp; Restart
-        </button>
-      </section>
-
-      <section class="error-banner" id="errorBanner" hidden>
-        <p id="errorText"></p>
-        <button type="button" class="text-link" id="retryBtn">Retry</button>
-      </section>
-
-      <footer class="footer">
-        <span id="statusText">Scheduled every hour</span>
-      </footer>
-    </main>
-
-    <section class="gallery" id="gallery" hidden aria-labelledby="galleryTitle">
-      <header class="gallery-header">
-        <button type="button" class="icon-btn" id="closeGalleryBtn" title="Back" aria-label="Back">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
-        </button>
-        <div class="gallery-heading">
-          <h2 id="galleryTitle">Favorites</h2>
-          <p id="gallerySubtitle">Wallpapers you save show up here</p>
-        </div>
-      </header>
-      <div class="gallery-scroll">
-        <div class="gallery-grid" id="galleryGrid"></div>
-        <div class="gallery-empty" id="galleryEmpty" hidden>
-          <svg viewBox="0 0 16 16" width="28" height="28" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-          <strong>No favorites yet</strong>
-          <p>Click the heart under any wallpaper to keep it here. You can set it again whenever you like.</p>
+        <div class="onboarding-grid-wrap">
+          <div class="onboarding-grid" id="onboardingGrid"></div>
         </div>
       </div>
-      <p class="gallery-error" id="galleryError" hidden></p>
+
+      <footer class="onboarding-footer">
+        <span class="onboarding-selected-count" id="onboardingSelectedCount"></span>
+        <button type="button" class="btn btn-copper onboarding-cta" id="finishOnboardingBtn" disabled>
+          Pick 3 to Continue
+        </button>
+      </footer>
     </section>
 
-    <section class="gallery search-panel" id="searchPanel" hidden aria-labelledby="searchTitle">
-      <header class="gallery-header search-header">
-        <button type="button" class="icon-btn" id="closeSearchBtn" title="Back" aria-label="Back">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+    <!-- Main Netflix-inspired Cinema Shell -->
+    <div class="cinema-shell" id="cinemaShell">
+      <header class="topbar">
+        <button type="button" class="brand-lockup brand-btn" id="brandHomeBtn">
+          <img class="brand-icon" src="icon.png" alt="" width="24" height="24" />
+          <span class="brand-wordmark">SPACE WALL</span>
         </button>
-        <div class="search-input-wrap">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.75"></circle>
-            <path d="M10.5 10.5 14 14"></path>
-          </svg>
-          <input
-            type="search"
-            id="searchInput"
-            class="search-input"
-            placeholder="Search nebulae, galaxies, NGC ID, or link…"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <span class="spinner spinner--small" id="searchSpinner" hidden></span>
+
+        <nav class="nav-pills" aria-label="Primary">
+          <button type="button" class="nav-pill is-active" data-tab="home" id="navHomeBtn">Home</button>
+          <button type="button" class="nav-pill" data-tab="myList" id="navMyListBtn">
+            <span>My List</span>
+            <span class="nav-count" id="favoritesCount" hidden></span>
+          </button>
+          <button type="button" class="nav-pill" data-tab="search" id="navSearchBtn">Explore</button>
+        </nav>
+
+        <div class="topbar-right">
+          <button type="button" class="search-trigger" id="openSearchBtn" title="Search Hubble wallpapers (Ctrl+K)">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.75"></circle>
+              <path d="M10.5 10.5 14 14"></path>
+            </svg>
+            <span class="search-trigger-placeholder">Nebulae, galaxies, NGC…</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+
+          <div class="popover-anchor">
+            <button type="button" class="schedule-trigger" id="scheduleMenuBtn" aria-expanded="false">
+              <span class="status-dot" id="scheduleDot"></span>
+              <span id="scheduleBadgeText">Every hour</span>
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 6.5 8 10l3.5-3.5" />
+              </svg>
+            </button>
+
+            <div class="settings-popover" id="settingsPopover" hidden>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="frequencySelect">Change wallpaper</label>
+                  <p>How often to fetch a new photo</p>
+                </div>
+                <div class="select-wrap">
+                  <select id="frequencySelect" class="select">
+                    <option value="manual">Manual only</option>
+                    <option value="every5Minutes">Every 5 minutes</option>
+                    <option value="every15Minutes">Every 15 minutes</option>
+                    <option value="hourly">Every hour</option>
+                    <option value="daily">Daily</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="displaySelect">Displays</label>
+                  <p>Where the wallpaper is applied</p>
+                </div>
+                <div class="select-wrap">
+                  <select id="displaySelect" class="select">
+                    <option value="allDisplays">All displays</option>
+                    <option value="mainDisplay">Main display</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="divider" id="pauseDivider"></div>
+
+              <div class="setting-row" id="pauseRow">
+                <div class="setting-copy">
+                  <strong>Auto-rotation</strong>
+                  <p id="pauseSubtext">75% tailored · 25% discovery</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-compact" id="pauseBtn">Pause</button>
+              </div>
+
+              <div class="divider"></div>
+
+              <button type="button" class="setting-row setting-row--action" id="refineTasteBtn">
+                <div class="setting-copy">
+                  <strong>Refine your taste</strong>
+                  <p>Pick 3 wallpapers to tune recommendations</p>
+                </div>
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
-      <div class="search-chips" id="searchChips" role="tablist" aria-label="Filter by category"></div>
-      <div class="search-direct-banner" id="searchDirectBanner" hidden>
-        <span id="searchDirectLabel"></span>
-        <button type="button" class="btn btn-primary btn-compact" id="searchDirectBtn">Set</button>
-      </div>
-      <div class="gallery-scroll">
-        <div class="gallery-grid" id="searchGrid"></div>
-        <div class="gallery-empty" id="searchEmpty" hidden>
+
+      <section class="banner-wrap" id="bannersWrap">
+        <div class="update-banner" id="updateBanner" hidden>
+          <div class="update-copy">
+            <strong id="updateTitle">Update available</strong>
+            <p id="updateSub">Ready to install</p>
+          </div>
+          <button type="button" class="btn btn-copper btn-compact" id="installUpdateBtn">
+            Install &amp; Restart
+          </button>
+        </div>
+
+        <div class="error-banner" id="errorBanner" hidden>
+          <p id="errorText"></p>
+          <button type="button" class="text-link" id="retryBtn">Retry</button>
+        </div>
+      </section>
+
+      <!-- HOME TAB: Netflix Rounded Hero Billboard + Horizontal Carousels -->
+      <main class="tab-view" id="homeTab">
+        <section class="hero-section">
+          <div class="hero-billboard" id="heroBillboard">
+            <img id="previewImg" class="hero-img" alt="Current Hubble wallpaper" hidden />
+            <div class="hero-scrim-bottom"></div>
+            <div class="hero-scrim-left"></div>
+
+            <div class="hero-top-row">
+              <div class="hero-live-pill">
+                <span class="live-dot" id="heroLiveDot"></span>
+                <span id="heroLiveLabel">ON YOUR DESKTOP</span>
+              </div>
+              <div class="hero-schedule-pill">
+                <span id="statusText">Scheduled every hour</span>
+              </div>
+            </div>
+
+            <div class="hero-content">
+              <div class="hero-copy">
+                <div class="hero-meta-strip" id="heroMetaStrip"></div>
+                <h1 class="hero-title" id="imageTitle">Hubble Space Telescope</h1>
+                <p class="hero-description" id="heroDescription">
+                  Real high-resolution photographs from the ESA/Hubble archive, personally curated on your device.
+                </p>
+
+                <div class="hero-actions">
+                  <button type="button" class="btn btn-white-pill" id="nextBtn">
+                    <span class="spinner spinner--small spinner--dark" id="nextSpinner" hidden></span>
+                    <span id="nextBtnLabel">Next Wallpaper</span>
+                  </button>
+                  <button type="button" class="btn btn-glass-pill" id="heroMoreInfoBtn" hidden>
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <circle cx="8" cy="8" r="6.25" />
+                      <path d="M8 7v4M8 4.8h.01" stroke-linecap="round" />
+                    </svg>
+                    <span>More Info</span>
+                  </button>
+                  <button type="button" class="circle-btn" id="favoriteBtn" title="Add to My List" aria-label="Add to My List" aria-pressed="false" hidden>
+                    <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                  </button>
+                  <button type="button" class="circle-btn" id="downloadBtn" title="Download full resolution" aria-label="Download full resolution" hidden>
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>
+                  </button>
+                  <button type="button" class="circle-btn" id="shareHeroBtn" title="Share wallpaper link" aria-label="Share wallpaper link" hidden>
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V1.75M5 4.75l3-3 3 3M4.5 7H3v7h10V7h-1.5"/></svg>
+                  </button>
+                  <button type="button" class="text-link hero-official-link" id="openDetailsBtn" hidden>
+                    ESA/Hubble ↗
+                  </button>
+                </div>
+              </div>
+
+              <div class="hero-right-credit">
+                <button type="button" class="hero-x-pill" id="heroPostXBtn" hidden>Post on X ↗</button>
+                <p class="hero-credit" id="creditRow" hidden></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Netflix Horizontal Browse Carousels -->
+        <div class="rails-stack" id="railsStack">
+          <section class="rail" id="pickedRail" hidden>
+            <div class="rail-header">
+              <h2 id="pickedRailTitle">Picked for You</h2>
+              <span class="rail-sub" id="pickedRailSub">Tailored on-device to your likes</span>
+            </div>
+            <div class="rail-track" id="pickedTrack"></div>
+          </section>
+
+          <section class="rail" id="becauseRail" hidden>
+            <div class="rail-header">
+              <h2 id="becauseRailTitle">Because You Like Nebulae</h2>
+            </div>
+            <div class="rail-track" id="becauseTrack"></div>
+          </section>
+
+          <section class="rail" id="exploreRail" hidden>
+            <div class="rail-header">
+              <h2>Explore Something New</h2>
+              <span class="rail-sub">Fresh corners of the Hubble archive</span>
+            </div>
+            <div class="rail-track" id="exploreTrack"></div>
+          </section>
+
+          <section class="rail" id="myListHomeRail" hidden>
+            <div class="rail-header">
+              <h2>My List</h2>
+              <button type="button" class="text-link" id="seeAllFavoritesBtn">See all</button>
+            </div>
+            <div class="rail-track" id="myListHomeTrack"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- MY LIST (FAVORITES) TAB -->
+      <section class="tab-view" id="myListTab" hidden>
+        <div class="tab-header">
+          <div>
+            <h2>My List</h2>
+            <p id="gallerySubtitle">Wallpapers you save show up here</p>
+          </div>
+        </div>
+        <div class="catalog-grid" id="galleryGrid"></div>
+        <div class="empty-state" id="galleryEmpty" hidden>
+          <strong>No favorites yet</strong>
+          <p>Click the heart on any wallpaper to keep it here and help tune your recommendations.</p>
+        </div>
+      </section>
+
+      <!-- EXPLORE / SEARCH TAB -->
+      <section class="tab-view" id="searchTab" hidden>
+        <div class="search-bar-row">
+          <div class="search-input-wrap">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.75"></circle>
+              <path d="M10.5 10.5 14 14"></path>
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="Search nebulae, galaxies, constellations, NGC ID, or paste a spacewall.app link…"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="spinner spinner--small" id="searchSpinner" hidden></span>
+          </div>
+        </div>
+
+        <div class="search-chips" id="searchChips" role="tablist" aria-label="Filter by category"></div>
+
+        <div class="search-direct-banner" id="searchDirectBanner" hidden>
+          <span id="searchDirectLabel"></span>
+          <button type="button" class="btn btn-copper btn-compact" id="searchDirectBtn">Set as Wallpaper</button>
+        </div>
+
+        <div class="catalog-grid" id="searchGrid"></div>
+        <div class="empty-state" id="searchEmpty" hidden>
           <strong id="searchEmptyTitle">No matching wallpapers</strong>
           <p id="searchEmptyCopy">Try a nebula, galaxy, constellation, NGC ID, or paste a spacewall.app link.</p>
         </div>
+
+        <footer class="search-footer">
+          <span id="searchStatus">Hubble observation archive</span>
+          <button type="button" class="text-link" id="ceisiumLinkBtn">Search by Ceisium ↗</button>
+        </footer>
+      </section>
+    </div>
+
+    <!-- Netflix-Style "More Info" Detail Modal -->
+    <div class="modal-backdrop" id="detailModalBackdrop" hidden>
+      <div class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-hero">
+          <img id="modalHeroImg" alt="" />
+          <div class="modal-hero-fade"></div>
+          <button type="button" class="modal-close-btn" id="modalCloseBtn" aria-label="Close">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </button>
+
+          <div class="modal-hero-overlay">
+            <span class="modal-object-eyebrow" id="modalObjectEyebrow" hidden></span>
+            <h2 id="modalTitle"></h2>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-white-pill" id="modalApplyBtn">Set as Wallpaper</button>
+              <span class="modal-on-desktop-pill" id="modalOnDesktopPill" hidden>✓ On Desktop</span>
+              <button type="button" class="circle-btn" id="modalFavBtn" title="Save to My List" hidden>
+                <svg class="icon-heart" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 13.6S2.2 10.2 2.2 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.8 1.5C13.8 10.2 8 13.6 8 13.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" class="circle-btn" id="modalDownloadBtn" title="Download full resolution" hidden>
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>
+              </button>
+              <button type="button" class="hero-x-pill" id="modalPostXBtn" hidden>Post on X ↗</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-col-main">
+            <div class="modal-meta-row" id="modalMetaRow"></div>
+            <p class="modal-description" id="modalDescription"></p>
+            <button type="button" class="text-link text-link--muted modal-reveal-btn" id="modalRevealBtn" hidden>
+              Reveal cached file
+            </button>
+          </div>
+
+          <aside class="modal-col-side">
+            <div class="modal-facts" id="modalFacts"></div>
+            <div class="modal-divider"></div>
+            <button type="button" class="text-link modal-official-btn" id="modalOfficialBtn">
+              Open official ESA/Hubble page ↗
+            </button>
+          </aside>
+        </div>
       </div>
-      <footer class="search-footer">
-        <span id="searchStatus">Hubble observation archive</span>
-        <button type="button" class="text-link search-ceisium-btn" id="ceisiumLinkBtn">Search by Ceisium ↗</button>
-      </footer>
-    </section>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden>
       <span id="toastText">Saved to Downloads</span>

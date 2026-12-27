@@ -2,47 +2,80 @@ const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
 const els = {
-  previewImg: document.getElementById("previewImg"),
-  previewPlaceholder: document.getElementById("previewPlaceholder"),
-  placeholderSpinner: document.getElementById("placeholderSpinner"),
-  placeholderText: document.getElementById("placeholderText"),
-  updatingPill: document.getElementById("updatingPill"),
-  imageTitle: document.getElementById("imageTitle"),
-  metaRow: document.getElementById("metaRow"),
-  creditRow: document.getElementById("creditRow"),
-  metaActions: document.getElementById("metaActions"),
-  openDetailsBtn: document.getElementById("openDetailsBtn"),
-  revealFileBtn: document.getElementById("revealFileBtn"),
-  nextBtn: document.getElementById("nextBtn"),
-  nextSpinner: document.getElementById("nextSpinner"),
-  nextBtnLabel: document.getElementById("nextBtnLabel"),
-  pauseBtn: document.getElementById("pauseBtn"),
+  onboardingView: document.getElementById("onboardingView"),
+  skipOnboardingBtn: document.getElementById("skipOnboardingBtn"),
+  onboardingGrid: document.getElementById("onboardingGrid"),
+  onboardingProgressBars: document.getElementById("onboardingProgressBars"),
+  onboardingProgressText: document.getElementById("onboardingProgressText"),
+  onboardingSelectedCount: document.getElementById("onboardingSelectedCount"),
+  finishOnboardingBtn: document.getElementById("finishOnboardingBtn"),
+
+  cinemaShell: document.getElementById("cinemaShell"),
+  brandHomeBtn: document.getElementById("brandHomeBtn"),
+  navHomeBtn: document.getElementById("navHomeBtn"),
+  navMyListBtn: document.getElementById("navMyListBtn"),
+  navSearchBtn: document.getElementById("navSearchBtn"),
+  favoritesCount: document.getElementById("favoritesCount"),
+  openSearchBtn: document.getElementById("openSearchBtn"),
+  scheduleMenuBtn: document.getElementById("scheduleMenuBtn"),
+  scheduleDot: document.getElementById("scheduleDot"),
+  scheduleBadgeText: document.getElementById("scheduleBadgeText"),
+  settingsPopover: document.getElementById("settingsPopover"),
   frequencySelect: document.getElementById("frequencySelect"),
   displaySelect: document.getElementById("displaySelect"),
-  errorBanner: document.getElementById("errorBanner"),
-  errorText: document.getElementById("errorText"),
-  retryBtn: document.getElementById("retryBtn"),
+  pauseDivider: document.getElementById("pauseDivider"),
+  pauseRow: document.getElementById("pauseRow"),
+  pauseSubtext: document.getElementById("pauseSubtext"),
+  pauseBtn: document.getElementById("pauseBtn"),
+  refineTasteBtn: document.getElementById("refineTasteBtn"),
+
   updateBanner: document.getElementById("updateBanner"),
   updateTitle: document.getElementById("updateTitle"),
   updateSub: document.getElementById("updateSub"),
   installUpdateBtn: document.getElementById("installUpdateBtn"),
+  errorBanner: document.getElementById("errorBanner"),
+  errorText: document.getElementById("errorText"),
+  retryBtn: document.getElementById("retryBtn"),
+
+  homeTab: document.getElementById("homeTab"),
+  myListTab: document.getElementById("myListTab"),
+  searchTab: document.getElementById("searchTab"),
+
+  previewImg: document.getElementById("previewImg"),
+  heroLiveDot: document.getElementById("heroLiveDot"),
+  heroLiveLabel: document.getElementById("heroLiveLabel"),
   statusText: document.getElementById("statusText"),
+  heroMetaStrip: document.getElementById("heroMetaStrip"),
+  imageTitle: document.getElementById("imageTitle"),
+  heroDescription: document.getElementById("heroDescription"),
+  nextBtn: document.getElementById("nextBtn"),
+  nextSpinner: document.getElementById("nextSpinner"),
+  nextBtnLabel: document.getElementById("nextBtnLabel"),
+  heroMoreInfoBtn: document.getElementById("heroMoreInfoBtn"),
   favoriteBtn: document.getElementById("favoriteBtn"),
   downloadBtn: document.getElementById("downloadBtn"),
-  openFavoritesBtn: document.getElementById("openFavoritesBtn"),
-  favoritesCount: document.getElementById("favoritesCount"),
-  gallery: document.getElementById("gallery"),
-  closeGalleryBtn: document.getElementById("closeGalleryBtn"),
+  shareHeroBtn: document.getElementById("shareHeroBtn"),
+  openDetailsBtn: document.getElementById("openDetailsBtn"),
+  heroPostXBtn: document.getElementById("heroPostXBtn"),
+  creditRow: document.getElementById("creditRow"),
+
+  pickedRail: document.getElementById("pickedRail"),
+  pickedRailTitle: document.getElementById("pickedRailTitle"),
+  pickedRailSub: document.getElementById("pickedRailSub"),
+  pickedTrack: document.getElementById("pickedTrack"),
+  becauseRail: document.getElementById("becauseRail"),
+  becauseRailTitle: document.getElementById("becauseRailTitle"),
+  becauseTrack: document.getElementById("becauseTrack"),
+  exploreRail: document.getElementById("exploreRail"),
+  exploreTrack: document.getElementById("exploreTrack"),
+  myListHomeRail: document.getElementById("myListHomeRail"),
+  myListHomeTrack: document.getElementById("myListHomeTrack"),
+  seeAllFavoritesBtn: document.getElementById("seeAllFavoritesBtn"),
+
+  gallerySubtitle: document.getElementById("gallerySubtitle"),
   galleryGrid: document.getElementById("galleryGrid"),
   galleryEmpty: document.getElementById("galleryEmpty"),
-  gallerySubtitle: document.getElementById("gallerySubtitle"),
-  galleryError: document.getElementById("galleryError"),
-  toast: document.getElementById("toast"),
-  toastText: document.getElementById("toastText"),
-  toastAction: document.getElementById("toastAction"),
-  openSearchBtn: document.getElementById("openSearchBtn"),
-  searchPanel: document.getElementById("searchPanel"),
-  closeSearchBtn: document.getElementById("closeSearchBtn"),
+
   searchInput: document.getElementById("searchInput"),
   searchSpinner: document.getElementById("searchSpinner"),
   searchChips: document.getElementById("searchChips"),
@@ -55,84 +88,146 @@ const els = {
   searchEmptyCopy: document.getElementById("searchEmptyCopy"),
   searchStatus: document.getElementById("searchStatus"),
   ceisiumLinkBtn: document.getElementById("ceisiumLinkBtn"),
+
+  detailModalBackdrop: document.getElementById("detailModalBackdrop"),
+  modalCloseBtn: document.getElementById("modalCloseBtn"),
+  modalHeroImg: document.getElementById("modalHeroImg"),
+  modalObjectEyebrow: document.getElementById("modalObjectEyebrow"),
+  modalTitle: document.getElementById("modalTitle"),
+  modalApplyBtn: document.getElementById("modalApplyBtn"),
+  modalOnDesktopPill: document.getElementById("modalOnDesktopPill"),
+  modalFavBtn: document.getElementById("modalFavBtn"),
+  modalDownloadBtn: document.getElementById("modalDownloadBtn"),
+  modalPostXBtn: document.getElementById("modalPostXBtn"),
+  modalMetaRow: document.getElementById("modalMetaRow"),
+  modalDescription: document.getElementById("modalDescription"),
+  modalRevealBtn: document.getElementById("modalRevealBtn"),
+  modalFacts: document.getElementById("modalFacts"),
+  modalOfficialBtn: document.getElementById("modalOfficialBtn"),
+
+  toast: document.getElementById("toast"),
+  toastText: document.getElementById("toastText"),
+  toastAction: document.getElementById("toastAction"),
 };
 
 let latestState = null;
+let tasteRecs = null;
+let favoritesCache = [];
+let catalogCache = null;
+let catalogLoading = false;
+let activeTab = "home";
+let selectedOnboardingIds = [];
+let activeModalItem = null;
+let searchCategory = "";
+let currentDirectId = null;
+let searchDebounceTimer = null;
+let searchReqSeq = 0;
 let isInstallingUpdate = false;
+let toastTimer = null;
+
+function qualityBadge(w, h) {
+  if (!w || !h) return null;
+  if (w >= 3840 || h >= 2160) return "4K UHD";
+  if (w >= 2560 || h >= 1440) return "QHD";
+  return "HD";
+}
+
+function frequencyShortLabel(freq) {
+  switch (freq) {
+    case "manual": return "Manual";
+    case "every5Minutes": return "5 min";
+    case "every15Minutes": return "15 min";
+    case "hourly": return "Every hour";
+    case "daily": return "Daily";
+    default: return "Every hour";
+  }
+}
 
 function formatStatus(state) {
   if (!state) return "";
   const { frequency, isPaused } = state.settings;
-  if (frequency === "manual") return "Auto-change is off";
-  if (isPaused) return "Auto-change is paused";
+  if (frequency === "manual") return "Auto-change off";
+  if (isPaused) return "Paused";
   if (!state.nextChangeEpochSecs) return "Scheduled";
-
   const remaining = state.nextChangeEpochSecs - Math.floor(Date.now() / 1000);
   if (remaining <= 45) return "Changing shortly…";
   const mins = Math.round(remaining / 60);
-  if (mins < 60) return `Next change in ${mins} min`;
+  if (mins < 60) return `Next in ${mins} min`;
   const hrs = Math.round(mins / 60);
-  return `Next change in ${hrs} hr`;
+  return `Next in ${hrs} hr`;
 }
+
+function showToast(text, actionLabel = null, onAction = null) {
+  clearTimeout(toastTimer);
+  els.toastText.textContent = text;
+  if (actionLabel && onAction) {
+    els.toastAction.textContent = actionLabel;
+    els.toastAction.hidden = false;
+    els.toastAction.onclick = () => {
+      onAction();
+      els.toast.hidden = true;
+    };
+  } else {
+    els.toastAction.hidden = true;
+    els.toastAction.onclick = null;
+  }
+  els.toast.hidden = false;
+  toastTimer = setTimeout(() => {
+    els.toast.hidden = true;
+  }, 4000);
+}
+
+function setActiveTab(tab) {
+  activeTab = tab;
+  els.homeTab.hidden = tab !== "home";
+  els.myListTab.hidden = tab !== "myList";
+  els.searchTab.hidden = tab !== "search";
+
+  els.navHomeBtn.classList.toggle("is-active", tab === "home");
+  els.navMyListBtn.classList.toggle("is-active", tab === "myList");
+  els.navSearchBtn.classList.toggle("is-active", tab === "search");
+  els.openSearchBtn.hidden = tab === "search";
+
+  if (tab === "myList") {
+    loadFavorites();
+  } else if (tab === "search") {
+    els.searchInput.focus();
+    ensureCatalogLoaded().then(() => runDesktopSearch(els.searchInput.value));
+  }
+}
+
+// ---- Main State Render ----
 
 function render(state) {
   latestState = state;
-  const img = state.currentImage;
-  const hasPreview = Boolean(state.previewDataUrl);
+  const needsOnboarding = Boolean(state.needsTasteOnboarding);
+  els.onboardingView.hidden = !needsOnboarding;
+  els.cinemaShell.hidden = needsOnboarding;
 
-  if (hasPreview) {
-    els.previewImg.src = state.previewDataUrl;
-    els.previewImg.hidden = false;
-    els.previewPlaceholder.hidden = true;
-    els.updatingPill.hidden = !state.isLoading;
-  } else {
-    els.previewImg.hidden = true;
-    els.previewPlaceholder.hidden = false;
-    els.updatingPill.hidden = true;
-    els.placeholderSpinner.hidden = !state.isLoading;
-    els.placeholderText.textContent = state.isLoading
-      ? "Fetching Hubble image…"
-      : "No wallpaper applied yet";
+  if (needsOnboarding) {
+    renderOnboarding();
+    return;
   }
 
-  if (img) {
-    els.imageTitle.textContent = img.title;
-    const parts = [];
-    if (img.dateCaptured) parts.push(img.dateCaptured);
-    if (img.width && img.height) parts.push(`${img.width} × ${img.height}`);
-    els.metaRow.textContent = parts.join(" · ");
-    els.creditRow.textContent = `Credit: ${img.credit}`;
-    els.creditRow.title = img.credit;
-    els.creditRow.hidden = false;
-    els.metaActions.hidden = false;
-    els.revealFileBtn.hidden = !state.currentLocalFile;
-    els.downloadBtn.hidden = !state.currentLocalFile;
-    els.favoriteBtn.hidden = !state.currentLocalFile;
-    const fav = Boolean(state.isCurrentFavorite);
-    els.favoriteBtn.classList.toggle("is-active", fav);
-    els.favoriteBtn.setAttribute("aria-pressed", String(fav));
-    const favLabel = fav ? "Remove from Favorites" : "Save to Favorites";
-    els.favoriteBtn.title = favLabel;
-    els.favoriteBtn.setAttribute("aria-label", favLabel);
-  } else {
-    els.imageTitle.textContent = "Hubble Space Telescope";
-    els.metaRow.textContent =
-      "Real high-resolution photographs from the ESA/Hubble archive.";
-    els.creditRow.hidden = true;
-    els.metaActions.hidden = true;
-  }
-
-  els.nextBtn.disabled = state.isLoading;
-  els.nextSpinner.hidden = !state.isLoading;
-  els.nextBtnLabel.textContent = state.isLoading ? "Fetching…" : "Next Wallpaper";
-
+  // Top nav schedule pill & popover
   const isManual = state.settings.frequency === "manual";
-  els.pauseBtn.hidden = isManual;
-  els.pauseBtn.textContent = state.settings.isPaused ? "Resume" : "Pause";
-
+  const isActiveAuto = !isManual && !state.settings.isPaused;
+  els.scheduleDot.classList.toggle("is-muted", !isActiveAuto);
+  els.scheduleBadgeText.textContent = isManual
+    ? "Manual"
+    : state.settings.isPaused
+      ? "Paused"
+      : frequencyShortLabel(state.settings.frequency);
   els.frequencySelect.value = state.settings.frequency;
   els.displaySelect.value = state.settings.displayScope;
+  els.pauseDivider.hidden = isManual;
+  els.pauseRow.hidden = isManual;
+  els.pauseBtn.textContent = state.settings.isPaused ? "Resume" : "Pause";
+  els.pauseSubtext.textContent = state.settings.isPaused
+    ? "Paused until you resume"
+    : "75% tailored · 25% discovery";
 
+  // Error banner
   if (state.errorMessage) {
     els.errorText.textContent = state.errorMessage;
     els.errorBanner.hidden = false;
@@ -141,441 +236,631 @@ function render(state) {
     els.errorBanner.hidden = true;
   }
 
-  els.statusText.textContent = formatStatus(state);
-
+  // Favorites count badge
   const favCount = (state.favoriteIds || []).length;
   els.favoritesCount.hidden = favCount === 0;
-  els.favoritesCount.textContent = String(favCount);
+  els.favoritesCount.textContent = `(${favCount})`;
 
-  if (!els.gallery.hidden) {
-    if (state.errorMessage) {
-      els.galleryError.textContent = state.errorMessage;
-      els.galleryError.hidden = false;
-    } else {
-      els.galleryError.hidden = true;
-    }
-    markCurrentTile();
+  // Hero Billboard
+  const img = state.currentImage;
+  const fallbackPreview = tasteRecs?.starterDeck?.[0]?.src || null;
+  if (state.previewDataUrl) {
+    els.previewImg.src = state.previewDataUrl;
+    els.previewImg.hidden = false;
+  } else if (fallbackPreview) {
+    els.previewImg.src = fallbackPreview;
+    els.previewImg.hidden = false;
+  } else {
+    els.previewImg.hidden = true;
   }
 
-  if (!els.searchPanel.hidden) {
-    markCurrentSearchTile();
+  els.heroLiveDot.classList.toggle("is-loading", Boolean(state.isLoading));
+  els.heroLiveLabel.textContent = state.isLoading ? "UPDATING DESKTOP" : "ON YOUR DESKTOP";
+  els.statusText.textContent = formatStatus(state);
+
+  els.nextBtn.disabled = state.isLoading;
+  els.nextSpinner.hidden = !state.isLoading;
+  els.nextBtnLabel.textContent = state.isLoading ? "Fetching…" : "Next Wallpaper";
+
+  els.heroMetaStrip.replaceChildren();
+  if (img) {
+    if (state.currentMatchPercent) {
+      const m = document.createElement("span");
+      m.className = "match-tag";
+      m.textContent = `${state.currentMatchPercent}% Match`;
+      els.heroMetaStrip.appendChild(m);
+    }
+    if (img.objects && img.objects.length > 0) {
+      const pill = document.createElement("span");
+      pill.className = "object-pill";
+      pill.textContent = img.objects[0];
+      els.heroMetaStrip.appendChild(pill);
+    }
+    const textParts = [img.objectType, img.constellation, img.dateCaptured].filter(Boolean);
+    textParts.forEach((part, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.className = "meta-sep";
+        sep.textContent = "·";
+        els.heroMetaStrip.appendChild(sep);
+      }
+      const sp = document.createElement("span");
+      sp.textContent = part;
+      els.heroMetaStrip.appendChild(sp);
+    });
+    const badge = qualityBadge(img.width, img.height);
+    if (badge) {
+      const q = document.createElement("span");
+      q.className = "quality-tag";
+      q.textContent = badge;
+      els.heroMetaStrip.appendChild(q);
+    }
+
+    els.imageTitle.textContent = img.title;
+    els.heroDescription.textContent =
+      img.summary ||
+      "Verified full-resolution Hubble Space Telescope observation from the official ESA/Hubble archive.";
+    els.creditRow.textContent = img.credit;
+    els.creditRow.hidden = false;
+
+    const hasFile = Boolean(state.currentLocalFile);
+    els.heroMoreInfoBtn.hidden = false;
+    els.favoriteBtn.hidden = !hasFile;
+    els.downloadBtn.hidden = !hasFile;
+    els.shareHeroBtn.hidden = false;
+    els.openDetailsBtn.hidden = false;
+    els.heroPostXBtn.hidden = false;
+
+    const fav = Boolean(state.isCurrentFavorite);
+    els.favoriteBtn.classList.toggle("is-active", fav);
+    els.favoriteBtn.setAttribute("aria-pressed", String(fav));
+    els.favoriteBtn.title = fav ? "Remove from My List" : "Add to My List";
+  } else {
+    els.imageTitle.textContent = "Hubble Space Telescope";
+    els.heroDescription.textContent =
+      "Real high-resolution photographs from the ESA/Hubble archive, personally curated on your device.";
+    els.creditRow.hidden = true;
+    els.heroMoreInfoBtn.hidden = true;
+    els.favoriteBtn.hidden = true;
+    els.downloadBtn.hidden = true;
+    els.shareHeroBtn.hidden = true;
+    els.openDetailsBtn.hidden = true;
+    els.heroPostXBtn.hidden = true;
   }
-}
 
-// ---- Sharing -----------------------------------------------------------
-
-const SHARE_SVG =
-  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V1.75M5 4.75l3-3 3 3M4.5 7H3v7h10V7h-1.5"/></svg>';
-
-function shareButton(getImage) {
-  const label = navigator.share ? "Share wallpaper link" : "Copy wallpaper link";
-  return iconButton(label, SHARE_SVG, () => {
-    const image = getImage();
-    if (!image?.detailsUrl?.startsWith("https://esahubble.org/images/")) {
-      showToast("Wallpaper link unavailable");
-      return;
-    }
-    shareWallpaper(image);
-  });
-}
-
-function postOnXButton(getImage) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "text-link post-on-x";
-  button.textContent = "Post on X";
-  button.title = "Open an editable post on X";
-  button.addEventListener("click", async () => {
-    const image = getImage();
-    if (!image?.id || !/^[a-z0-9_-]{1,48}$/i.test(image.id)) {
-      showToast("Wallpaper link unavailable");
-      return;
-    }
-    const name = image.title.trim().replace(/\s+/g, " ");
-    const heading = name && [...name].length <= 90 ? `“${name}”\n\n` : "";
-    const composer = new URL("https://x.com/intent/tweet");
-    composer.searchParams.set("text", heading + "A Hubble wallpaper from Space Wall 🔭");
-    composer.searchParams.set("url", `https://spacewall.app/w/${image.id}?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=desktop`);
-    try {
-      await invoke("open_external_link", { url: composer.href });
-    } catch {
-      showToast("Could not open X");
-    }
-  });
-  return button;
-}
-
-const currentImage = () => latestState?.currentImage;
-els.downloadBtn.before(postOnXButton(currentImage), shareButton(currentImage));
-
-async function shareWallpaper(image) {
-  const data = { title: image.title, text: `Credit: ${image.credit}`, url: image.detailsUrl };
-  try {
-    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
-      await navigator.share(data);
-      return;
-    }
-  } catch (error) {
-    if (error.name === "AbortError" || error.name === "InvalidStateError") return;
-  }
-
-  const copied = await copyLink(data.url);
-  showToast(copied ? "Wallpaper link copied" : "Could not copy wallpaper link");
-}
-
-async function copyLink(url) {
-  try {
-    await navigator.clipboard.writeText(url);
-    return true;
-  } catch {
-    // Some desktop webviews only support copying a selected text field.
-    const previous = document.activeElement;
-    const field = document.createElement("textarea");
-    field.value = url;
-    field.readOnly = true;
-    field.style.position = "fixed";
-    document.body.append(field);
-    field.select();
-    try {
-      return document.execCommand("copy");
-    } catch {
-      return false;
-    } finally {
-      field.remove();
-      previous?.focus({ preventScroll: true });
-    }
+  refreshRecommendations();
+  if (favCount > 0) {
+    loadFavorites();
+  } else {
+    favoritesCache = [];
+    renderMyListHomeRail();
   }
 }
 
-// ---- Favorites gallery -------------------------------------------------
+// ---- Netflix Cold-Start Onboarding ----
 
-let favoritesCache = [];
-let favoritesLoadToken = 0;
+function renderOnboarding() {
+  const deck = tasteRecs?.starterDeck || [];
+  const count = selectedOnboardingIds.length;
+  const remaining = Math.max(0, 3 - count);
+  const canFinish = count >= 3;
 
-function formatSavedDate(epochSecs) {
-  if (!epochSecs) return "";
-  const date = new Date(epochSecs * 1000);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, sameYear
-    ? { month: "short", day: "numeric" }
-    : { month: "short", day: "numeric", year: "numeric" });
-}
+  const bars = els.onboardingProgressBars.querySelectorAll(".progress-bar");
+  bars.forEach((bar, idx) => bar.classList.toggle("is-filled", idx < count));
+  els.onboardingProgressText.textContent = canFinish
+    ? `${count} chosen · Ready to start`
+    : `${count} of 3 minimum chosen`;
+  els.onboardingProgressText.classList.toggle("is-ready", canFinish);
 
-function iconButton(label, svg, onClick) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "icon-btn";
-  btn.title = label;
-  btn.setAttribute("aria-label", label);
-  btn.innerHTML = svg;
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onClick();
-  });
-  return btn;
-}
+  els.onboardingSelectedCount.textContent = count > 0 ? `${count} selected` : "";
+  els.finishOnboardingBtn.disabled = !canFinish;
+  els.finishOnboardingBtn.textContent = canFinish
+    ? "Finished"
+    : count === 0
+      ? "Pick 3 to Continue"
+      : `Pick ${remaining} more`;
 
-const DOWNLOAD_SVG =
-  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75 11.25 7.5M3 13.25h10"/></svg>';
-const REMOVE_SVG =
-  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
+  els.onboardingGrid.replaceChildren();
+  for (const item of deck) {
+    const isSel = selectedOnboardingIds.includes(item.id);
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = `onboarding-tile${isSel ? " is-selected" : ""}`;
+    tile.setAttribute("aria-pressed", String(isSel));
 
-function renderGallery() {
-  const count = favoritesCache.length;
-  els.gallerySubtitle.textContent =
-    count === 0
-      ? "Wallpapers you save show up here"
-      : count === 1
-        ? "1 saved wallpaper"
-        : `${count} saved wallpapers`;
-  els.galleryEmpty.hidden = count > 0;
-  els.galleryGrid.hidden = count === 0;
-  els.galleryGrid.replaceChildren();
+    const img = document.createElement("img");
+    img.src = item.thumbUrl || item.src || `https://cdn.esahubble.org/archives/images/thumb300y/${item.id}.jpg`;
+    img.alt = item.title;
+    img.loading = "lazy";
 
-  for (const fav of favoritesCache) {
-    const tile = document.createElement("article");
-    tile.className = "fav-tile";
-    tile.dataset.id = fav.id;
+    const grad = document.createElement("div");
+    grad.className = "onboarding-tile-grad";
 
-    const thumb = document.createElement("button");
-    thumb.type = "button";
-    thumb.className = "fav-thumb";
-    thumb.setAttribute("aria-label", `Set ${fav.image.title} as wallpaper`);
-    if (fav.thumbnailDataUrl) {
-      const img = document.createElement("img");
-      img.src = fav.thumbnailDataUrl;
-      img.alt = "";
-      img.loading = "lazy";
-      thumb.appendChild(img);
-    }
-    const overlay = document.createElement("span");
-    overlay.className = "fav-thumb-overlay";
-    overlay.textContent = "Set as Wallpaper";
-    thumb.appendChild(overlay);
-    const badge = document.createElement("span");
-    badge.className = "fav-badge";
-    badge.textContent = "On desktop";
-    badge.hidden = true;
-    thumb.appendChild(badge);
-    thumb.addEventListener("click", () => applyFavorite(fav.id));
+    const check = document.createElement("div");
+    check.className = "onboarding-tile-check";
+    check.innerHTML = `<span class="onboarding-thumb-badge"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L13.17 1 6.59 7.59C6.22 7.95 6 8.45 6 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg></span>`;
 
     const meta = document.createElement("div");
-    meta.className = "fav-meta";
-    const copy = document.createElement("div");
-    copy.className = "fav-copy";
-    const title = document.createElement("div");
-    title.className = "fav-title";
-    title.textContent = fav.image.title;
-    title.title = fav.image.title;
-    const sub = document.createElement("div");
-    sub.className = "fav-sub";
-    const parts = [];
-    if (fav.image.width && fav.image.height) parts.push(`${fav.image.width} × ${fav.image.height}`);
-    parts.push(formatSavedDate(fav.savedAtEpochSecs));
-    sub.textContent = parts.filter(Boolean).join(" · ");
-    copy.append(title, sub);
+    meta.className = "onboarding-tile-meta";
+    const obj = document.createElement("span");
+    obj.className = "onboarding-tile-obj";
+    obj.textContent = item.objects?.[0] || item.categories?.[0] || "Hubble";
+    const title = document.createElement("span");
+    title.className = "onboarding-tile-title";
+    title.textContent = item.title;
+    meta.append(obj, title);
 
-    meta.append(
-      copy,
-      postOnXButton(() => fav.image),
-      shareButton(() => fav.image),
-      iconButton("Download full resolution", DOWNLOAD_SVG, () => downloadFavorite(fav.id)),
-      removeButton(fav),
-    );
-
-    tile.append(thumb, meta);
-    els.galleryGrid.appendChild(tile);
-  }
-  markCurrentTile();
-}
-
-function markCurrentTile() {
-  const currentId = latestState?.currentImage?.id;
-  const busy = Boolean(latestState?.isLoading);
-  for (const tile of els.galleryGrid.children) {
-    const isCurrent = tile.dataset.id === currentId;
-    tile.classList.toggle("is-current", isCurrent);
-    const thumb = tile.querySelector(".fav-thumb");
-    thumb.disabled = isCurrent || busy;
-    tile.querySelector(".fav-badge").hidden = !isCurrent;
-    tile.querySelector(".fav-thumb-overlay").hidden = isCurrent;
+    tile.append(img, grad, check, meta);
+    tile.addEventListener("click", () => {
+      const idx = selectedOnboardingIds.indexOf(item.id);
+      if (idx >= 0) selectedOnboardingIds.splice(idx, 1);
+      else selectedOnboardingIds.push(item.id);
+      renderOnboarding();
+    });
+    els.onboardingGrid.appendChild(tile);
   }
 }
 
-async function loadFavorites() {
-  const token = ++favoritesLoadToken;
-  try {
-    const list = await invoke("list_favorites");
-    if (token !== favoritesLoadToken) return;
-    favoritesCache = list || [];
-    renderGallery();
-  } catch (err) {
-    showGalleryError(err);
-  }
-}
-
-function showGalleryError(err) {
-  els.galleryError.textContent = typeof err === "string" ? err : "Something went wrong";
-  els.galleryError.hidden = false;
-}
-
-function openGallery() {
-  els.gallery.hidden = false;
-  els.galleryError.hidden = true;
-  loadFavorites();
-  els.closeGalleryBtn.focus();
-}
-
-function closeGallery() {
-  els.gallery.hidden = true;
-  els.openFavoritesBtn.focus();
-}
-
-async function applyFavorite(id) {
-  if (latestState?.isLoading) return;
-  const snap = await invoke("apply_favorite", { id });
+els.skipOnboardingBtn.addEventListener("click", async () => {
+  const snap = await invoke("skip_taste_onboarding");
   render(snap);
-}
+});
 
-// First click arms the button, a second click within 3 s removes. Avoids native confirm dialogs,
-// which not every desktop webview supports.
-function removeButton(fav) {
-  let armedTimer = null;
-  const btn = iconButton("Remove from Favorites", REMOVE_SVG, async () => {
-    if (!btn.classList.contains("is-armed")) {
-      btn.classList.add("is-armed");
-      btn.title = "Click again to remove";
-      btn.setAttribute("aria-label", `Click again to remove ${fav.image.title}`);
-      armedTimer = setTimeout(() => {
-        btn.classList.remove("is-armed");
-        btn.title = "Remove from Favorites";
-        btn.setAttribute("aria-label", "Remove from Favorites");
-      }, 3000);
+els.finishOnboardingBtn.addEventListener("click", async () => {
+  if (selectedOnboardingIds.length < 3) return;
+  const deck = tasteRecs?.starterDeck || [];
+  const chosen = selectedOnboardingIds
+    .map((id) => deck.find((item) => item.id === id))
+    .filter(Boolean);
+  els.finishOnboardingBtn.disabled = true;
+  els.finishOnboardingBtn.textContent = "Setting up…";
+  const snap = await invoke("complete_taste_onboarding", { selected: chosen });
+  selectedOnboardingIds = [];
+  render(snap);
+});
+
+// ---- Netflix Horizontal Browse Rails ----
+
+async function refreshRecommendations() {
+  try {
+    tasteRecs = await invoke("get_taste_recommendations");
+    if (latestState?.needsTasteOnboarding) {
+      renderOnboarding();
       return;
     }
-    clearTimeout(armedTimer);
-    btn.disabled = true;
-    const snap = await invoke("remove_favorite", { id: fav.id });
-    render(snap);
+    renderHomeRails();
+  } catch {
+    // non-fatal
+  }
+}
+
+function buildCatalogCard(item, matchPct = null) {
+  const isCurrent = latestState?.currentImage?.id?.toLowerCase() === item.id.toLowerCase();
+  const card = document.createElement("article");
+  card.className = `rail-card${isCurrent ? " is-current" : ""}`;
+  card.dataset.id = item.id;
+
+  const thumb = document.createElement("div");
+  thumb.className = "rail-thumb";
+
+  const img = document.createElement("img");
+  img.src = item.thumbUrl || item.src || `https://cdn.esahubble.org/archives/images/thumb300y/${item.id}.jpg`;
+  img.alt = item.title;
+  img.loading = "lazy";
+  thumb.appendChild(img);
+
+  if (isCurrent) {
+    const badge = document.createElement("span");
+    badge.className = "rail-badge rail-badge--desktop";
+    badge.textContent = "ON DESKTOP";
+    thumb.appendChild(badge);
+  } else if (matchPct) {
+    const badge = document.createElement("span");
+    badge.className = "rail-badge";
+    badge.textContent = `${matchPct}% Match`;
+    thumb.appendChild(badge);
+  }
+
+  const hover = document.createElement("div");
+  hover.className = "rail-hover-actions";
+  if (!isCurrent) {
+    const setBtn = document.createElement("button");
+    setBtn.type = "button";
+    setBtn.className = "btn btn-white-pill btn-compact";
+    setBtn.textContent = "Set";
+    setBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (latestState?.isLoading) return;
+      const snap = await invoke("apply_catalog_wallpaper", { wallpaper: item });
+      render(snap);
+    });
+    hover.appendChild(setBtn);
+  }
+
+  const infoBtn = document.createElement("button");
+  infoBtn.type = "button";
+  infoBtn.className = "circle-btn";
+  infoBtn.title = "View galaxy details & description";
+  infoBtn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6.25"/><path d="M8 7v4M8 4.8h.01" stroke-linecap="round"/></svg>`;
+  infoBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openDetailModalFromCatalog(item, matchPct);
   });
-  return btn;
+  hover.appendChild(infoBtn);
+  thumb.appendChild(hover);
+  thumb.addEventListener("click", () => openDetailModalFromCatalog(item, matchPct));
+
+  const meta = document.createElement("div");
+  meta.className = "rail-meta";
+  const title = document.createElement("div");
+  title.className = "rail-title";
+  title.textContent = item.title;
+  title.title = item.title;
+
+  const obj = document.createElement("div");
+  obj.className = "rail-obj";
+  const parts = [item.objects?.[0], item.objectType || item.categories?.[0], item.constellation].filter(Boolean);
+  obj.textContent = parts.join(" · ") || item.year || item.id;
+  meta.append(title, obj);
+
+  card.append(thumb, meta);
+  return card;
 }
 
-async function downloadFavorite(id) {
+function renderHomeRails() {
+  if (!tasteRecs) return;
+  const matchMap = tasteRecs.matchById || {};
+
+  // Picked for You
+  const picked = tasteRecs.pickedForYou || [];
+  els.pickedRail.hidden = picked.length === 0;
+  els.pickedRailTitle.textContent = latestState?.hasTasteSignals
+    ? "Picked for You"
+    : "Featured Hubble Observations";
+  els.pickedRailSub.hidden = !latestState?.hasTasteSignals;
+  els.pickedTrack.replaceChildren(...picked.map((w) => buildCatalogCard(w, matchMap[w.id])));
+
+  // Because You Like <Category>
+  const because = tasteRecs.becauseYouLiked || [];
+  if (tasteRecs.becauseYouLikedTitle && because.length > 0) {
+    els.becauseRail.hidden = false;
+    els.becauseRailTitle.textContent = `Because You Like ${tasteRecs.becauseYouLikedTitle}`;
+    els.becauseTrack.replaceChildren(...because.map((w) => buildCatalogCard(w, matchMap[w.id])));
+  } else {
+    els.becauseRail.hidden = true;
+  }
+
+  // Explore Something New (25% discovery spirit)
+  const explore = tasteRecs.exploreNew || [];
+  els.exploreRail.hidden = explore.length === 0;
+  els.exploreTrack.replaceChildren(...explore.map((w) => buildCatalogCard(w, matchMap[w.id])));
+}
+
+// ---- My List (Favorites) ----
+
+async function loadFavorites() {
   try {
-    const name = await invoke("download_favorite", { id });
-    showToast("Saved to Downloads", name);
+    favoritesCache = await invoke("list_favorites");
+    renderMyListHomeRail();
+    renderFavoritesGrid();
+  } catch {
+    // ignore
+  }
+}
+
+function buildFavoriteCard(fav) {
+  const imgData = fav.image;
+  const isCurrent = latestState?.currentImage?.id === fav.id;
+  const card = document.createElement("article");
+  card.className = `rail-card${isCurrent ? " is-current" : ""}`;
+
+  const thumb = document.createElement("div");
+  thumb.className = "rail-thumb";
+  const img = document.createElement("img");
+  img.src = fav.thumbnailDataUrl || `https://cdn.esahubble.org/archives/images/thumb300y/${fav.id}.jpg`;
+  img.alt = imgData.title;
+  thumb.appendChild(img);
+
+  if (isCurrent) {
+    const badge = document.createElement("span");
+    badge.className = "rail-badge rail-badge--desktop";
+    badge.textContent = "ON DESKTOP";
+    thumb.appendChild(badge);
+  }
+
+  const hover = document.createElement("div");
+  hover.className = "rail-hover-actions";
+  if (!isCurrent) {
+    const setBtn = document.createElement("button");
+    setBtn.type = "button";
+    setBtn.className = "btn btn-white-pill btn-compact";
+    setBtn.textContent = "Set";
+    setBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const snap = await invoke("apply_favorite", { id: fav.id });
+      render(snap);
+    });
+    hover.appendChild(setBtn);
+  }
+  const infoBtn = document.createElement("button");
+  infoBtn.type = "button";
+  infoBtn.className = "circle-btn";
+  infoBtn.title = "View details";
+  infoBtn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6.25"/><path d="M8 7v4M8 4.8h.01" stroke-linecap="round"/></svg>`;
+  infoBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openDetailModalFromImage(imgData, fav.thumbnailDataUrl, null, false);
+  });
+  hover.appendChild(infoBtn);
+  thumb.appendChild(hover);
+  thumb.addEventListener("click", () => openDetailModalFromImage(imgData, fav.thumbnailDataUrl, null, false));
+
+  const meta = document.createElement("div");
+  meta.className = "rail-meta";
+  const title = document.createElement("div");
+  title.className = "rail-title";
+  title.textContent = imgData.title;
+  const sub = document.createElement("div");
+  sub.className = "rail-obj";
+  sub.textContent = imgData.objects?.[0] || imgData.objectType || "Saved Favorite";
+  meta.append(title, sub);
+
+  card.append(thumb, meta);
+  return card;
+}
+
+function renderMyListHomeRail() {
+  els.myListHomeRail.hidden = favoritesCache.length === 0;
+  els.myListHomeTrack.replaceChildren(...favoritesCache.slice(0, 12).map(buildFavoriteCard));
+}
+
+function renderFavoritesGrid() {
+  const n = favoritesCache.length;
+  els.gallerySubtitle.textContent =
+    n === 0 ? "Wallpapers you save show up here" : n === 1 ? "1 saved wallpaper" : `${n} saved wallpapers`;
+  els.galleryEmpty.hidden = n > 0;
+  els.galleryGrid.hidden = n === 0;
+  els.galleryGrid.replaceChildren(...favoritesCache.map(buildFavoriteCard));
+}
+
+// ---- Netflix Detail Modal ----
+
+function openDetailModalFromImage(image, previewSrc, matchPct, isLocalCurrent) {
+  activeModalItem = {
+    id: image.id,
+    title: image.title,
+    summary: image.summary,
+    credit: image.credit,
+    year: image.dateCaptured,
+    width: image.width,
+    height: image.height,
+    objects: image.objects || [],
+    objectType: image.objectType,
+    constellation: image.constellation,
+    categories: image.categories || [],
+    previewSrc: previewSrc || `https://cdn.esahubble.org/archives/images/wallpaper5/${image.id}.jpg`,
+    detailsUrl: image.detailsUrl,
+    isLocalCurrent,
+    catalogWallpaper: null,
+    matchPct,
+  };
+  renderDetailModal();
+}
+
+function openDetailModalFromCatalog(item, matchPct = null) {
+  activeModalItem = {
+    id: item.id,
+    title: item.title,
+    summary: item.description,
+    credit: item.credit,
+    year: item.year,
+    width: item.width,
+    height: item.height,
+    objects: item.objects || [],
+    objectType: item.objectType,
+    constellation: item.constellation,
+    categories: item.categories || [],
+    previewSrc: item.src || item.thumbUrl || `https://cdn.esahubble.org/archives/images/wallpaper5/${item.id}.jpg`,
+    detailsUrl: item.detailsUrl || `https://esahubble.org/images/${item.id}/`,
+    isLocalCurrent: latestState?.currentImage?.id?.toLowerCase() === item.id.toLowerCase(),
+    catalogWallpaper: item,
+    matchPct,
+  };
+  renderDetailModal();
+}
+
+function renderDetailModal() {
+  if (!activeModalItem) return;
+  const item = activeModalItem;
+  const isCurrent = latestState?.currentImage?.id?.toLowerCase() === item.id.toLowerCase();
+  const isFav = (latestState?.favoriteIds || []).some((f) => f.toLowerCase() === item.id.toLowerCase());
+
+  els.modalHeroImg.src = item.previewSrc;
+  els.modalTitle.textContent = item.title;
+  if (item.objects.length > 0) {
+    els.modalObjectEyebrow.textContent = item.objects[0];
+    els.modalObjectEyebrow.hidden = false;
+  } else {
+    els.modalObjectEyebrow.hidden = true;
+  }
+
+  els.modalApplyBtn.hidden = isCurrent;
+  els.modalOnDesktopPill.hidden = !isCurrent;
+
+  const canFavOrDownload = isCurrent && Boolean(latestState?.currentLocalFile);
+  els.modalFavBtn.hidden = !canFavOrDownload;
+  els.modalFavBtn.classList.toggle("is-active", isFav);
+  els.modalDownloadBtn.hidden = !canFavOrDownload;
+  els.modalRevealBtn.hidden = !canFavOrDownload;
+  els.modalPostXBtn.hidden = false;
+
+  els.modalMetaRow.replaceChildren();
+  if (item.matchPct) {
+    const m = document.createElement("span");
+    m.className = "match-tag";
+    m.textContent = `${item.matchPct}% Match`;
+    els.modalMetaRow.appendChild(m);
+  }
+  if (item.year) {
+    const y = document.createElement("span");
+    y.textContent = item.year;
+    els.modalMetaRow.appendChild(y);
+  }
+  const badge = qualityBadge(item.width, item.height);
+  if (badge) {
+    const q = document.createElement("span");
+    q.className = "quality-tag";
+    q.textContent = badge;
+    els.modalMetaRow.appendChild(q);
+  }
+  if (item.width && item.height) {
+    const r = document.createElement("span");
+    r.textContent = `${item.width} × ${item.height}`;
+    els.modalMetaRow.appendChild(r);
+  }
+
+  els.modalDescription.textContent =
+    item.summary ||
+    "Verified full-resolution Hubble Space Telescope observation from the official ESA/Hubble archive.";
+
+  els.modalFacts.replaceChildren();
+  const facts = [
+    ["Object", item.objects.join(", ")],
+    ["Type", item.objectType],
+    ["Constellation", item.constellation],
+    ["Categories", item.categories.join(", ")],
+    ["Archive ID", item.id],
+    ["Credit", item.credit],
+  ];
+  for (const [label, value] of facts) {
+    if (!value) continue;
+    const row = document.createElement("div");
+    const l = document.createElement("span");
+    l.className = "modal-fact-label";
+    l.textContent = `${label}: `;
+    const v = document.createElement("span");
+    v.className = "modal-fact-value";
+    v.textContent = value;
+    row.append(l, v);
+    els.modalFacts.appendChild(row);
+  }
+
+  els.detailModalBackdrop.hidden = false;
+}
+
+function closeDetailModal() {
+  els.detailModalBackdrop.hidden = true;
+  activeModalItem = null;
+}
+
+els.modalCloseBtn.addEventListener("click", closeDetailModal);
+els.detailModalBackdrop.addEventListener("click", (e) => {
+  if (e.target === els.detailModalBackdrop) closeDetailModal();
+});
+els.modalApplyBtn.addEventListener("click", async () => {
+  if (!activeModalItem || latestState?.isLoading) return;
+  const item = activeModalItem;
+  closeDetailModal();
+  const snap = item.catalogWallpaper
+    ? await invoke("apply_catalog_wallpaper", { wallpaper: item.catalogWallpaper })
+    : await invoke("apply_wallpaper_by_id", { id: item.id });
+  render(snap);
+});
+els.modalFavBtn.addEventListener("click", async () => {
+  const snap = await invoke("toggle_favorite");
+  render(snap);
+  renderDetailModal();
+});
+els.modalDownloadBtn.addEventListener("click", async () => {
+  try {
+    await invoke("download_current");
+    showToast("Saved to Downloads", "Show", () => invoke("reveal_last_download"));
   } catch (err) {
-    showGalleryError(err);
-  }
-}
-
-// ---- Notifications -----------------------------------------------------
-
-let toastTimer = null;
-
-function showToast(message, fileName) {
-  els.toastText.textContent = message;
-  els.toast.title = fileName || "";
-  els.toastAction.hidden = !fileName;
-  els.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    els.toast.hidden = true;
-  }, 4000);
-}
-
-els.toastAction.addEventListener("click", () => {
-  invoke("reveal_last_download");
-  els.toast.hidden = true;
-});
-
-els.favoriteBtn.addEventListener("click", async () => {
-  els.favoriteBtn.disabled = true;
-  try {
-    const snap = await invoke("toggle_favorite");
-    render(snap);
-  } finally {
-    els.favoriteBtn.disabled = false;
+    showToast(String(err));
   }
 });
-
-els.downloadBtn.addEventListener("click", async () => {
-  els.downloadBtn.disabled = true;
-  try {
-    const name = await invoke("download_current");
-    showToast("Saved to Downloads", name);
-  } catch (err) {
-    els.errorText.textContent = typeof err === "string" ? err : "Download failed";
-    els.errorBanner.hidden = false;
-  } finally {
-    els.downloadBtn.disabled = false;
+els.modalRevealBtn.addEventListener("click", () => invoke("reveal_current_file"));
+els.modalOfficialBtn.addEventListener("click", () => {
+  if (activeModalItem?.detailsUrl) {
+    invoke("open_external_link", { url: activeModalItem.detailsUrl }).catch(() => {});
   }
 });
+els.modalPostXBtn.addEventListener("click", () => {
+  if (activeModalItem) openPostOnX(activeModalItem);
+});
 
-els.openFavoritesBtn.addEventListener("click", openGallery);
-els.closeGalleryBtn.addEventListener("click", closeGallery);
+// ---- Search / Explore ----
 
-// ---- Search ------------------------------------------------------------
-
-let catalogCache = null;
-let catalogLoading = false;
-let searchCategory = "";
-let searchDebounceTimer = null;
-let searchReqSeq = 0;
-let currentDirectId = null;
-
-function extractDirectWallpaperId(raw) {
-  const trimmed = (raw || "").trim();
-  const urlMatch = /(?:https?:\/\/(?:www\.)?spacewall\.app\/w\/|spacewall:\/\/w\/|esahubble\.org\/images\/)([a-z0-9_-]{1,48})/i.exec(
-    trimmed
-  );
-  if (urlMatch) return urlMatch[1];
+function extractDirectId(input) {
+  const trimmed = (input || "").trim();
+  if (!trimmed) return null;
+  const m = /(?:https?:\/\/(?:www\.)?spacewall\.app\/w\/|spacewall:\/\/w\/|esahubble\.org\/images\/)([a-z0-9_-]{1,48})/i.exec(trimmed);
+  if (m) return m[1];
   if (/^(?:heic|potw|potm|opo|ann|stsci-h-p|hubble)[a-z0-9_-]{2,40}$/i.test(trimmed)) return trimmed;
   return null;
 }
 
 function localSearchCatalog(query, category) {
-  const list = catalogCache?.wallpapers || [];
+  const all = catalogCache?.wallpapers || tasteRecs?.starterDeck || [];
   const catLower = (category || "").trim().toLowerCase();
   const filtered = catLower
-    ? list.filter((w) => (w.categories || []).some((c) => c.toLowerCase() === catLower))
-    : list;
-  const trimmed = (query || "").trim().toLowerCase();
-  if (!trimmed) return filtered.slice(0, 30);
-
-  const directId = extractDirectWallpaperId(trimmed);
-  const tokens = trimmed.split(/\s+/).filter((t) => t.length >= 2 || /^\d+$/.test(t));
-  const scored = [];
-  for (const item of filtered) {
-    const idL = (item.id || "").toLowerCase();
-    if (directId && idL === directId.toLowerCase()) {
-      scored.push({ item, score: 1000 });
-      continue;
-    }
-    const titleL = (item.title || "").toLowerCase();
-    const objsL = (item.objects || []).join(" ").toLowerCase();
-    const catsL = (item.categories || []).join(" ").toLowerCase();
-    const constL = (item.constellation || "").toLowerCase();
-    const descL = (item.description || "").toLowerCase();
-    let score = 0;
-    if (idL === trimmed) score += 1000;
-    if (titleL.includes(trimmed)) score += 220;
-    if (objsL.includes(trimmed)) score += 260;
-    if (constL === trimmed) score += 180;
-    if (catsL.includes(trimmed)) score += 140;
-    if (descL.includes(trimmed)) score += 90;
-    let matched = 0;
-    for (const tok of tokens.length ? tokens : [trimmed]) {
-      let ts = 0;
-      if (idL.includes(tok)) ts = Math.max(ts, 90);
-      if (objsL.includes(tok)) ts = Math.max(ts, 85);
-      if (titleL.includes(tok)) ts = Math.max(ts, 75);
-      if (constL.includes(tok)) ts = Math.max(ts, 60);
-      if (catsL.includes(tok)) ts = Math.max(ts, 55);
-      if (descL.includes(tok)) ts = Math.max(ts, 28);
-      if (ts > 0) {
-        matched++;
-        score += ts;
-      }
-    }
-    if (score > 0 && matched > 0) {
-      if (tokens.length > 1 && matched === tokens.length) score += 80;
-      scored.push({ item, score });
-    }
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 30).map((s) => s.item);
+    ? all.filter((w) => (w.categories || []).some((c) => c.toLowerCase() === catLower))
+    : all;
+  const q = (query || "").trim().toLowerCase();
+  if (!q) return filtered.slice(0, 36);
+  return filtered
+    .filter((w) => {
+      const hay = [
+        w.id,
+        w.title,
+        w.constellation,
+        w.objectType,
+        w.description,
+        ...(w.objects || []),
+        ...(w.categories || []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    })
+    .slice(0, 36);
 }
 
 function renderSearchChips() {
-  if (!els.searchChips) return;
-  const topCats = (catalogCache?.categories || []).slice(0, 8);
-  const chips = [{ name: "", label: "All" }, ...topCats.map((c) => ({ name: c.name, label: c.name }))];
+  const cats = (catalogCache?.categories || []).slice(0, 8);
   els.searchChips.replaceChildren();
-  for (const chip of chips) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "search-chip";
-    btn.setAttribute("role", "tab");
-    btn.setAttribute("aria-selected", String(searchCategory === chip.name));
-    btn.textContent = chip.label;
-    btn.addEventListener("click", () => {
-      searchCategory = chip.name;
-      for (const el of els.searchChips.children) {
-        el.setAttribute("aria-selected", String(el === btn));
-      }
+  const allChip = document.createElement("button");
+  allChip.type = "button";
+  allChip.className = "search-chip";
+  allChip.textContent = "All";
+  allChip.setAttribute("aria-selected", String(!searchCategory));
+  allChip.addEventListener("click", () => {
+    searchCategory = "";
+    renderSearchChips();
+    runDesktopSearch(els.searchInput.value, true);
+  });
+  els.searchChips.appendChild(allChip);
+
+  for (const c of cats) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "search-chip";
+    chip.textContent = c.name;
+    chip.setAttribute("aria-selected", String(searchCategory === c.name));
+    chip.addEventListener("click", () => {
+      searchCategory = searchCategory === c.name ? "" : c.name;
+      renderSearchChips();
       runDesktopSearch(els.searchInput.value, true);
     });
-    els.searchChips.appendChild(btn);
+    els.searchChips.appendChild(chip);
   }
 }
 
-function renderSearchGrid(items, statusLabel) {
-  els.searchStatus.textContent = statusLabel;
-  const directId = extractDirectWallpaperId(els.searchInput.value);
-  const hasDirectMatch = directId && items.some((w) => w.id.toLowerCase() === directId.toLowerCase());
-  if (directId && !hasDirectMatch) {
+function renderSearchGrid(items, statusText) {
+  els.searchStatus.textContent = statusText;
+  const directId = extractDirectId(els.searchInput.value);
+  if (directId && !items.some((w) => w.id.toLowerCase() === directId.toLowerCase())) {
     currentDirectId = directId;
     els.searchDirectLabel.textContent = `Detected Hubble ID: ${directId}`;
     els.searchDirectBanner.hidden = false;
@@ -586,78 +871,8 @@ function renderSearchGrid(items, statusLabel) {
 
   els.searchEmpty.hidden = items.length > 0;
   els.searchGrid.hidden = items.length === 0;
-  els.searchGrid.replaceChildren();
-
-  for (const item of items) {
-    const tile = document.createElement("article");
-    tile.className = "fav-tile";
-    tile.dataset.id = item.id;
-
-    const thumb = document.createElement("button");
-    thumb.type = "button";
-    thumb.className = "fav-thumb";
-    thumb.setAttribute("aria-label", `Set ${item.title} as wallpaper`);
-
-    const img = document.createElement("img");
-    img.src = item.thumbUrl || item.src || `https://cdn.esahubble.org/archives/images/thumb300y/${item.id}.jpg`;
-    img.alt = "";
-    img.loading = "lazy";
-    thumb.appendChild(img);
-
-    const overlay = document.createElement("span");
-    overlay.className = "fav-thumb-overlay";
-    overlay.textContent = "Set as Wallpaper";
-    thumb.appendChild(overlay);
-
-    const badge = document.createElement("span");
-    badge.className = "fav-badge";
-    badge.textContent = "On desktop";
-    badge.hidden = true;
-    thumb.appendChild(badge);
-
-    thumb.addEventListener("click", () => applyCatalogItem(item));
-
-    const meta = document.createElement("div");
-    meta.className = "fav-meta";
-    const copy = document.createElement("div");
-    copy.className = "fav-copy";
-    const title = document.createElement("div");
-    title.className = "fav-title";
-    title.textContent = item.title;
-    title.title = item.title;
-    const sub = document.createElement("div");
-    sub.className = "fav-sub";
-    const parts = [item.year, item.constellation, item.objects?.[0], item.width && item.height ? `${item.width}×${item.height}` : null].filter(Boolean);
-    sub.textContent = parts.join(" · ") || item.id;
-    copy.append(title, sub);
-    meta.append(copy);
-
-    tile.append(thumb, meta);
-    els.searchGrid.appendChild(tile);
-  }
-  markCurrentSearchTile();
-}
-
-function markCurrentSearchTile() {
-  const currentId = latestState?.currentImage?.id;
-  const busy = Boolean(latestState?.isLoading);
-  for (const tile of els.searchGrid.children) {
-    const isCurrent = tile.dataset.id === currentId;
-    tile.classList.toggle("is-current", isCurrent);
-    const thumb = tile.querySelector(".fav-thumb");
-    if (thumb) thumb.disabled = isCurrent || busy;
-    const badge = tile.querySelector(".fav-badge");
-    if (badge) badge.hidden = !isCurrent;
-    const overlay = tile.querySelector(".fav-thumb-overlay");
-    if (overlay) overlay.hidden = isCurrent;
-  }
-}
-
-async function applyCatalogItem(item) {
-  if (latestState?.isLoading) return;
-  closeSearchPanel();
-  const snap = await invoke("apply_catalog_wallpaper", { wallpaper: item });
-  render(snap);
+  const matchMap = tasteRecs?.matchById || {};
+  els.searchGrid.replaceChildren(...items.map((w) => buildCatalogCard(w, matchMap[w.id])));
 }
 
 async function ensureCatalogLoaded() {
@@ -677,30 +892,18 @@ async function ensureCatalogLoaded() {
 function runDesktopSearch(rawQuery, immediateRemote = false) {
   const q = (rawQuery || "").trim();
   const localHits = localSearchCatalog(q, searchCategory);
-  const totalCount = catalogCache?.count || 0;
-  renderSearchGrid(
-    localHits,
-    q
-      ? `${localHits.length} quick matches`
-      : `${searchCategory ? `${searchCategory} · ` : ""}${totalCount} Hubble observations`
-  );
+  renderSearchGrid(localHits, q ? `${localHits.length} quick matches` : `${catalogCache?.count || localHits.length} Hubble observations`);
 
   clearTimeout(searchDebounceTimer);
-  if (!q || q.length < 2) {
+  if (q.length < 2) {
     els.searchSpinner.hidden = true;
     return;
   }
-
   const seq = ++searchReqSeq;
-  const delay = immediateRemote ? 0 : 260;
   searchDebounceTimer = setTimeout(async () => {
     els.searchSpinner.hidden = false;
     try {
-      const res = await invoke("search_wallpapers", {
-        query: q,
-        category: searchCategory || null,
-        limit: 30,
-      });
+      const res = await invoke("search_wallpapers", { query: q, category: searchCategory || null, limit: 36 });
       if (seq !== searchReqSeq) return;
       const results = Array.isArray(res?.results) ? res.results : [];
       const label =
@@ -709,28 +912,107 @@ function runDesktopSearch(rawQuery, immediateRemote = false) {
           : `${results.length} results`;
       renderSearchGrid(results, label);
     } catch {
-      // keep instant local matches
+      // keep local results
     } finally {
       if (seq === searchReqSeq) els.searchSpinner.hidden = true;
     }
-  }, delay);
+  }, immediateRemote ? 0 : 260);
 }
 
-async function openSearchPanel() {
-  els.gallery.hidden = true;
-  els.searchPanel.hidden = false;
-  els.searchInput.focus();
-  await ensureCatalogLoaded();
-  runDesktopSearch(els.searchInput.value);
+// ---- Sharing & Post on X ----
+
+function openPostOnX(image) {
+  if (!image?.id || !/^[a-z0-9_-]{1,48}$/i.test(image.id)) return;
+  const name = (image.title || "").trim().replace(/\s+/g, " ");
+  const heading = name && [...name].length <= 90 ? `“${name}”\n\n` : "";
+  const composer = new URL("https://x.com/intent/tweet");
+  composer.searchParams.set("text", heading + "A Hubble wallpaper from Space Wall 🔭");
+  composer.searchParams.set(
+    "url",
+    `https://spacewall.app/w/${image.id}?utm_source=x&utm_medium=social&utm_campaign=wallpaper&utm_content=desktop`
+  );
+  invoke("open_external_link", { url: composer.href }).catch(() => showToast("Could not open X"));
 }
 
-function closeSearchPanel() {
-  els.searchPanel.hidden = true;
-  els.openSearchBtn.focus();
+async function shareImage(image) {
+  if (!image?.detailsUrl) return;
+  try {
+    await navigator.clipboard.writeText(image.detailsUrl);
+    showToast("Wallpaper link copied");
+  } catch {
+    showToast("Could not copy link");
+  }
 }
 
-els.openSearchBtn.addEventListener("click", openSearchPanel);
-els.closeSearchBtn.addEventListener("click", closeSearchPanel);
+// ---- Event Wiring ----
+
+els.brandHomeBtn.addEventListener("click", () => setActiveTab("home"));
+els.navHomeBtn.addEventListener("click", () => setActiveTab("home"));
+els.navMyListBtn.addEventListener("click", () => setActiveTab("myList"));
+els.navSearchBtn.addEventListener("click", () => setActiveTab("search"));
+els.openSearchBtn.addEventListener("click", () => setActiveTab("search"));
+els.seeAllFavoritesBtn.addEventListener("click", () => setActiveTab("myList"));
+
+els.scheduleMenuBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const nextOpen = els.settingsPopover.hidden;
+  els.settingsPopover.hidden = !nextOpen;
+  els.scheduleMenuBtn.setAttribute("aria-expanded", String(nextOpen));
+});
+
+document.addEventListener("click", (e) => {
+  if (!els.settingsPopover.hidden && !els.settingsPopover.contains(e.target) && !els.scheduleMenuBtn.contains(e.target)) {
+    els.settingsPopover.hidden = true;
+    els.scheduleMenuBtn.setAttribute("aria-expanded", "false");
+  }
+});
+
+els.frequencySelect.addEventListener("change", async (e) => {
+  render(await invoke("set_frequency", { frequency: e.target.value }));
+});
+els.displaySelect.addEventListener("change", async (e) => {
+  render(await invoke("set_display_scope", { scope: e.target.value }));
+});
+els.pauseBtn.addEventListener("click", async () => {
+  render(await invoke("toggle_paused"));
+});
+els.refineTasteBtn.addEventListener("click", async () => {
+  els.settingsPopover.hidden = true;
+  selectedOnboardingIds = [];
+  render(await invoke("reopen_taste_onboarding"));
+});
+
+els.nextBtn.addEventListener("click", async () => render(await invoke("next_wallpaper")));
+els.retryBtn.addEventListener("click", async () => render(await invoke("next_wallpaper")));
+
+els.heroMoreInfoBtn.addEventListener("click", () => {
+  if (latestState?.currentImage) {
+    openDetailModalFromImage(
+      latestState.currentImage,
+      latestState.previewDataUrl,
+      latestState.currentMatchPercent,
+      true
+    );
+  }
+});
+
+els.favoriteBtn.addEventListener("click", async () => render(await invoke("toggle_favorite")));
+els.downloadBtn.addEventListener("click", async () => {
+  try {
+    await invoke("download_current");
+    showToast("Saved to Downloads", "Show", () => invoke("reveal_last_download"));
+  } catch (err) {
+    showToast(String(err));
+  }
+});
+els.shareHeroBtn.addEventListener("click", () => shareImage(latestState?.currentImage));
+els.openDetailsBtn.addEventListener("click", () => {
+  if (latestState?.currentImage?.detailsUrl) {
+    invoke("open_external_link", { url: latestState.currentImage.detailsUrl }).catch(() => {});
+  }
+});
+els.heroPostXBtn.addEventListener("click", () => openPostOnX(latestState?.currentImage));
+
 els.searchInput.addEventListener("input", () => runDesktopSearch(els.searchInput.value));
 els.searchInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -741,109 +1023,52 @@ els.searchInput.addEventListener("keydown", (e) => {
 els.searchDirectBtn.addEventListener("click", async () => {
   if (!currentDirectId || latestState?.isLoading) return;
   const id = currentDirectId;
-  closeSearchPanel();
-  const snap = await invoke("apply_wallpaper_by_id", { id });
-  render(snap);
+  setActiveTab("home");
+  render(await invoke("apply_wallpaper_by_id", { id }));
 });
 els.ceisiumLinkBtn.addEventListener("click", () => {
   invoke("open_external_link", { url: "https://ceisium.com" }).catch(() => {});
 });
 
-listen("open-search", openSearchPanel);
-
-window.addEventListener("keydown", (e) => {
+window.addEventListener("keydown", async (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (els.searchPanel.hidden) openSearchPanel();
-    else closeSearchPanel();
-    return;
-  }
-  if (e.key === "Escape") {
-    if (!els.searchPanel.hidden) {
-      e.preventDefault();
-      closeSearchPanel();
-      return;
-    }
-    if (!els.gallery.hidden) {
-      e.preventDefault();
-      closeGallery();
-    }
-  }
-});
-
-listen("favorites-changed", () => {
-  if (!els.gallery.hidden) loadFavorites();
-});
-
-listen("open-favorites", openGallery);
-
-els.nextBtn.addEventListener("click", async () => {
-  const snap = await invoke("next_wallpaper");
-  render(snap);
-});
-
-els.retryBtn.addEventListener("click", async () => {
-  const snap = await invoke("next_wallpaper");
-  render(snap);
-});
-
-els.pauseBtn.addEventListener("click", async () => {
-  const snap = await invoke("toggle_paused");
-  render(snap);
-});
-
-els.frequencySelect.addEventListener("change", async (e) => {
-  const snap = await invoke("set_frequency", { frequency: e.target.value });
-  render(snap);
-});
-
-els.displaySelect.addEventListener("change", async (e) => {
-  const snap = await invoke("set_display_scope", { scope: e.target.value });
-  render(snap);
-});
-
-els.openDetailsBtn.addEventListener("click", () => {
-  if (latestState?.currentImage?.detailsUrl) {
-    invoke("open_external_link", { url: latestState.currentImage.detailsUrl })
-      .catch(() => showToast("Could not open ESA/Hubble"));
-  }
-});
-
-els.revealFileBtn.addEventListener("click", () => {
-  invoke("reveal_current_file");
-});
-
-window.addEventListener("keydown", async (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") {
+    setActiveTab("search");
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") {
     e.preventDefault();
-    if (!latestState?.isLoading) {
-      const snap = await invoke("next_wallpaper");
-      render(snap);
+    if (!latestState?.isLoading && !latestState?.needsTasteOnboarding) {
+      render(await invoke("next_wallpaper"));
+    }
+  } else if (e.key === "Escape") {
+    if (!els.detailModalBackdrop.hidden) {
+      closeDetailModal();
+    } else if (!els.settingsPopover.hidden) {
+      els.settingsPopover.hidden = true;
     }
   }
 });
 
-listen("state-changed", (event) => {
-  if (event.payload) render(event.payload);
+listen("state-changed", (e) => {
+  if (e.payload) render(e.payload);
 });
+listen("favorites-changed", loadFavorites);
+listen("open-favorites", () => setActiveTab("myList"));
+listen("open-search", () => setActiveTab("search"));
 
+// Auto-update wiring
 async function runUpdateCheck(manual = false) {
   if (isInstallingUpdate) return;
   try {
     const info = await invoke("check_for_update");
-    if (info && info.version) {
+    if (info?.version) {
       els.updateTitle.textContent = `Space Wall ${info.version} available`;
       els.updateSub.textContent = info.notes || "Signed update ready to install";
-      els.installUpdateBtn.disabled = false;
-      els.installUpdateBtn.textContent = "Install & Restart";
       els.updateBanner.hidden = false;
     } else if (manual) {
-      els.statusText.textContent = "Space Wall is up to date";
+      showToast("Space Wall is up to date");
     }
   } catch {
-    if (manual) {
-      els.statusText.textContent = "Unable to check for updates right now";
-    }
+    if (manual) showToast("Unable to check for updates right now");
   }
 }
 
@@ -852,38 +1077,28 @@ els.installUpdateBtn?.addEventListener("click", async () => {
   isInstallingUpdate = true;
   els.installUpdateBtn.disabled = true;
   els.installUpdateBtn.textContent = "Downloading…";
-  els.updateSub.textContent = "Verifying signature and installing update…";
   try {
     await invoke("install_update");
   } catch (err) {
     isInstallingUpdate = false;
     els.installUpdateBtn.disabled = false;
     els.installUpdateBtn.textContent = "Retry";
-    els.updateSub.textContent =
-      typeof err === "string" ? err : "Update failed — please try again";
+    els.updateSub.textContent = typeof err === "string" ? err : "Update failed";
   }
 });
 
-listen("update-progress", (event) => {
-  const { downloaded, total } = event.payload || {};
-  if (total && total > 0) {
-    const pct = Math.min(100, Math.round((downloaded / total) * 100));
-    els.installUpdateBtn.textContent = `${pct}%`;
-  }
-});
-
-listen("trigger-update-check", () => {
-  runUpdateCheck(true);
-});
-
+listen("trigger-update-check", () => runUpdateCheck(true));
 setInterval(() => {
-  if (latestState) {
-    els.statusText.textContent = formatStatus(latestState);
-  }
+  if (latestState) els.statusText.textContent = formatStatus(latestState);
 }, 30_000);
-
-// Quiet background update check 4s after launch and every 6 hours
 setTimeout(() => runUpdateCheck(false), 4_000);
-setInterval(() => runUpdateCheck(false), 6 * 60 * 60 * 1000);
 
-invoke("get_state").then(render);
+// Initial boot
+Promise.all([invoke("get_state"), invoke("get_taste_recommendations")])
+  .then(([state, recs]) => {
+    tasteRecs = recs;
+    render(state);
+  })
+  .catch(() => {
+    invoke("get_state").then(render);
+  });

@@ -280,6 +280,11 @@ pub fn parse_wallpaper_archive(html: &str, target_aspect: f64) -> Vec<HubbleImag
             date_captured: year,
             width: Some(selected_w),
             height: Some(selected_h),
+            summary: None,
+            objects: Vec::new(),
+            object_type: None,
+            constellation: None,
+            categories: Vec::new(),
         });
     }
 
@@ -357,6 +362,8 @@ pub fn parse_image_detail(html: &str, candidate: &HubbleImage) -> Result<HubbleI
         .map(|v| format!("https://cdn.esahubble.org/archives/images/{v}/{}.jpg", candidate.id))
         .or_else(|| candidate.fallback_image_url.clone());
 
+    let obj_meta = extract_object_metadata(html);
+
     Ok(HubbleImage {
         id: candidate.id.clone(),
         title: candidate.title.clone(),
@@ -367,6 +374,11 @@ pub fn parse_image_detail(html: &str, candidate: &HubbleImage) -> Result<HubbleI
         details_url: candidate.details_url.clone(),
         width: candidate.width,
         height: candidate.height,
+        summary: obj_meta.summary.or_else(|| candidate.summary.clone()),
+        objects: if obj_meta.objects.is_empty() { candidate.objects.clone() } else { obj_meta.objects },
+        object_type: obj_meta.object_type.or_else(|| candidate.object_type.clone()),
+        constellation: obj_meta.constellation.or_else(|| candidate.constellation.clone()),
+        categories: if obj_meta.categories.is_empty() { candidate.categories.clone() } else { obj_meta.categories },
     })
 }
 
@@ -442,6 +454,8 @@ pub fn parse_direct_image_detail(html: &str, id: &str) -> Result<HubbleImage, Hu
     let release_text = release_re.captures(html).map(|c| strip_html(&c[1]));
     let year = extract_year(release_text.as_deref(), id);
 
+    let obj_meta = extract_object_metadata(html);
+
     Ok(HubbleImage {
         id: id.to_string(),
         title,
@@ -452,7 +466,125 @@ pub fn parse_direct_image_detail(html: &str, id: &str) -> Result<HubbleImage, Hu
         details_url: format!("https://esahubble.org/images/{id}/"),
         width,
         height,
+        summary: obj_meta.summary,
+        objects: obj_meta.objects,
+        object_type: obj_meta.object_type,
+        constellation: obj_meta.constellation,
+        categories: obj_meta.categories,
     })
+}
+
+struct ObjectMetadata {
+    summary: Option<String>,
+    objects: Vec<String>,
+    object_type: Option<String>,
+    constellation: Option<String>,
+    categories: Vec<String>,
+}
+
+fn extract_object_metadata(html: &str) -> ObjectMetadata {
+    static ABOUT_OBJ_RE: OnceLock<Regex> = OnceLock::new();
+    let about_re = ABOUT_OBJ_RE.get_or_init(|| {
+        Regex::new(r"(?is)<h3>\s*About the Object\s*</h3>([\s\S]*?)(?:<hr|<h3>|</div>\s*</div>|$)").unwrap()
+    });
+    let section = about_re
+        .captures(html)
+        .map(|c| c[1].to_string())
+        .unwrap_or_default();
+
+    ObjectMetadata {
+        summary: extract_caption_summary(html),
+        objects: extract_list_field("Name:", &section),
+        object_type: extract_table_field("Type:", &section),
+        constellation: extract_table_field("Constellation:", &section),
+        categories: extract_list_field("Category:", &section),
+    }
+}
+
+fn extract_table_field(label: &str, section: &str) -> Option<String> {
+    if section.is_empty() {
+        return None;
+    }
+    let pat = format!(
+        r#"(?is)<(?:td|th)[^>]*class="title"[^>]*>\s*{}\s*</(?:td|th)>\s*<td[^>]*>([\s\S]*?)</td>"#,
+        regex::escape(label)
+    );
+    let re = Regex::new(&pat).ok()?;
+    let val = strip_html(&re.captures(section)?[1]);
+    if val.is_empty() { None } else { Some(val) }
+}
+
+fn extract_list_field(label: &str, section: &str) -> Vec<String> {
+    if section.is_empty() {
+        return Vec::new();
+    }
+    let pat = format!(
+        r#"(?is)<(?:td|th)[^>]*class="title"[^>]*>\s*{}\s*</(?:td|th)>\s*<td[^>]*>([\s\S]*?)</td>"#,
+        regex::escape(label)
+    );
+    let Ok(re) = Regex::new(&pat) else {
+        return Vec::new();
+    };
+    let Some(caps) = re.captures(section) else {
+        return Vec::new();
+    };
+    let cell = &caps[1];
+    static A_RE: OnceLock<Regex> = OnceLock::new();
+    let a_re = A_RE.get_or_init(|| Regex::new(r"(?is)<a[^>]*>([\s\S]*?)</a>").unwrap());
+    let mut items: Vec<String> = Vec::new();
+    for m in a_re.captures_iter(cell) {
+        let s = strip_html(&m[1]);
+        if !s.is_empty() && !items.contains(&s) {
+            items.push(s);
+        }
+    }
+    if !items.is_empty() {
+        return items;
+    }
+    for part in cell.split([',', '\n']) {
+        let s = strip_html(part);
+        if !s.is_empty() && !items.contains(&s) {
+            items.push(s);
+        }
+    }
+    items
+}
+
+fn extract_caption_summary(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("class=\"archive-image")?;
+    static CREDIT_STRONG_RE: OnceLock<Regex> = OnceLock::new();
+    let credit_re = CREDIT_STRONG_RE.get_or_init(|| Regex::new(r"(?i)<strong>\s*Credit:\s*</strong>").unwrap());
+    let m = credit_re.find(&html[start..])?;
+    let slice = &html[start..start + m.start()];
+    static P_RE: OnceLock<Regex> = OnceLock::new();
+    let p_re = P_RE.get_or_init(|| Regex::new(r"(?is)<p[^>]*>([\s\S]*?)</p>").unwrap());
+    let paras: Vec<String> = p_re
+        .captures_iter(slice)
+        .map(|c| strip_html(&c[1]))
+        .filter(|s| s.len() > 20)
+        .collect();
+    if paras.is_empty() {
+        return None;
+    }
+    let mut combined = paras.join(" ");
+    if combined.len() > 650 {
+        let mut end = 650;
+        while !combined.is_char_boundary(end) && end > 0 {
+            end -= 1;
+        }
+        let cut = &combined[..end];
+        if let Some(dot) = cut.rfind(". ") {
+            if dot > 200 {
+                combined = cut[..=dot].to_string();
+            } else {
+                combined = format!("{}…", cut.trim_end());
+            }
+        } else {
+            combined = format!("{}…", cut.trim_end());
+        }
+    }
+    Some(combined)
 }
 
 fn extract_cdn_variants(html: &str, id: &str) -> HashSet<String> {
@@ -594,6 +726,11 @@ mod tests {
             details_url: "https://esahubble.org/images/heic1509a/".into(),
             width: Some(8919),
             height: Some(6683),
+            summary: None,
+            objects: Vec::new(),
+            object_type: None,
+            constellation: None,
+            categories: Vec::new(),
         };
 
         let ok_html = r#"

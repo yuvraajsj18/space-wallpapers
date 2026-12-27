@@ -8,6 +8,7 @@ struct MenuBarContentView: View {
     let openMainWindow: () -> Void
     let openSearch: () -> Void
     let openFavorites: () -> Void
+    var openRefineTaste: (() -> Void)? = nil
 
     var body: some View {
         if let title = store.currentImage?.title {
@@ -104,6 +105,12 @@ struct MenuBarContentView: View {
                         Text(scope.displayName)
                     }
                 }
+            }
+        }
+
+        if let openRefineTaste {
+            Button("Refine Taste…") {
+                openRefineTaste()
             }
         }
 

@@ -10,6 +10,11 @@ public struct HubbleImage: Codable, Equatable, Hashable, Identifiable, Sendable 
     public let detailsURL: URL
     public let width: Int?
     public let height: Int?
+    public let summary: String?
+    public let objects: [String]?
+    public let objectType: String?
+    public let constellation: String?
+    public let categories: [String]?
 
     public init(
         id: String,
@@ -20,7 +25,12 @@ public struct HubbleImage: Codable, Equatable, Hashable, Identifiable, Sendable 
         fallbackImageURL: URL? = nil,
         detailsURL: URL,
         width: Int? = nil,
-        height: Int? = nil
+        height: Int? = nil,
+        summary: String? = nil,
+        objects: [String]? = nil,
+        objectType: String? = nil,
+        constellation: String? = nil,
+        categories: [String]? = nil
     ) {
         self.id = id
         self.title = title
@@ -31,6 +41,44 @@ public struct HubbleImage: Codable, Equatable, Hashable, Identifiable, Sendable 
         self.detailsURL = detailsURL
         self.width = width
         self.height = height
+        self.summary = summary
+        self.objects = objects
+        self.objectType = objectType
+        self.constellation = constellation
+        self.categories = categories
+    }
+
+    public func enriched(from catalogItem: CatalogWallpaper) -> HubbleImage {
+        HubbleImage(
+            id: id,
+            title: title.isEmpty ? catalogItem.title : title,
+            credit: credit.isEmpty ? catalogItem.credit : credit,
+            dateCaptured: dateCaptured ?? catalogItem.year,
+            imageURL: imageURL,
+            fallbackImageURL: fallbackImageURL,
+            detailsURL: detailsURL,
+            width: width ?? catalogItem.width,
+            height: height ?? catalogItem.height,
+            summary: (summary?.isEmpty == false ? summary : nil) ?? catalogItem.description,
+            objects: (objects?.isEmpty == false ? objects : nil) ?? catalogItem.objects,
+            objectType: (objectType?.isEmpty == false ? objectType : nil) ?? catalogItem.objectType,
+            constellation: (constellation?.isEmpty == false ? constellation : nil) ?? catalogItem.constellation,
+            categories: (categories?.isEmpty == false ? categories : nil) ?? catalogItem.categories
+        )
+    }
+
+    public var primaryObjectName: String? {
+        if let first = objects?.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return first
+        }
+        return nil
+    }
+
+    public var qualityBadge: String? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        if width >= 3840 || height >= 2160 { return "4K UHD" }
+        if width >= 2560 || height >= 1440 { return "QHD" }
+        return "HD"
     }
 
     /// Estimated pixel count retained after aspect-fill cropping to `targetAspect` (width / height).

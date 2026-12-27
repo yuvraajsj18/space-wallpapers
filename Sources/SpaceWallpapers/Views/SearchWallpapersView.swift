@@ -5,6 +5,8 @@ import SwiftUI
 
 struct SearchWallpapersView: View {
     let store: WallpaperStore
+    var embedded: Bool = false
+    var onInspect: ((CatalogWallpaper) -> Void)? = nil
 
     @State private var query: String = ""
     @State private var selectedCategory: String? = nil
@@ -44,9 +46,16 @@ struct SearchWallpapersView: View {
             Divider().overlay(CeisiumTheme.border)
             footerBar
         }
-        .frame(minWidth: 560, idealWidth: 780, minHeight: 420, idealHeight: 580)
-        .background(CeisiumTheme.background)
-        .tint(CeisiumTheme.primary)
+        .frame(
+            minWidth: embedded ? 0 : 560,
+            idealWidth: embedded ? nil : 780,
+            maxWidth: embedded ? .infinity : nil,
+            minHeight: embedded ? 0 : 420,
+            idealHeight: embedded ? nil : 580,
+            maxHeight: embedded ? .infinity : nil
+        )
+        .background(CeisiumTheme.cinemaBackground)
+        .tint(CeisiumTheme.copperGlow)
         .task {
             searchFocused = true
             await loadCatalog()
@@ -241,6 +250,9 @@ struct SearchWallpapersView: View {
                             onApply: {
                                 applyingID = item.id
                                 store.applyCatalogWallpaper(item)
+                            },
+                            onInspect: {
+                                onInspect?(item)
                             }
                         )
                     }
@@ -371,6 +383,7 @@ private struct SearchWallpaperTile: View {
     let isCurrent: Bool
     let isApplying: Bool
     let onApply: () -> Void
+    var onInspect: (() -> Void)? = nil
 
     @State private var isHovering = false
 
@@ -403,49 +416,67 @@ private struct SearchWallpaperTile: View {
                     }
                 }
                 .overlay {
-                    if isHovering && !isCurrent && !isApplying {
-                        Color.black.opacity(0.36)
+                    if isHovering && !isApplying {
+                        Color.black.opacity(0.42)
                             .overlay {
-                                Button(action: onApply) {
-                                    Label("Set as Wallpaper", systemImage: "photo.on.rectangle")
+                                HStack(spacing: 8) {
+                                    if !isCurrent {
+                                        Button(action: onApply) {
+                                            Label("Set", systemImage: "sparkles")
+                                        }
+                                        .buttonStyle(NetflixWhitePillButtonStyle())
+                                    }
+                                    if let onInspect {
+                                        Button(action: onInspect) {
+                                            Image(systemName: "info")
+                                        }
+                                        .buttonStyle(NetflixCircleIconButtonStyle())
+                                        .help("View galaxy details")
+                                    }
                                 }
-                                .buttonStyle(CeisiumPrimaryButtonStyle())
                             }
                             .transition(.opacity)
                     }
                 }
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) {
-                    if !isCurrent && !isApplying { onApply() }
+                .onTapGesture {
+                    if let onInspect {
+                        onInspect()
+                    } else if !isCurrent && !isApplying {
+                        onApply()
+                    }
                 }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(CeisiumTheme.foreground)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(CeisiumTheme.cinemaForeground)
                     .lineLimit(1)
                     .help(item.title)
 
                 Text(item.metadataLine)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(CeisiumTheme.mutedForeground)
+                    .foregroundStyle(CeisiumTheme.cinemaMuted)
                     .monospacedDigit()
                     .lineLimit(1)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
         }
-        .background(CeisiumTheme.card)
+        .background(CeisiumTheme.cinemaSurface)
         .clipShape(RoundedRectangle(cornerRadius: CeisiumTheme.cardRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: CeisiumTheme.cardRadius, style: .continuous)
-                .strokeBorder(isCurrent ? CeisiumTheme.primary : CeisiumTheme.border, lineWidth: isCurrent ? 1.5 : 1)
+                .strokeBorder(isCurrent ? CeisiumTheme.copperGlow : CeisiumTheme.cinemaBorder, lineWidth: isCurrent ? 1.5 : 1)
         )
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.12)) { isHovering = hovering }
         }
         .contextMenu {
+            if let onInspect {
+                Button("More Info", action: onInspect)
+            }
             Button("Set as Wallpaper", action: onApply).disabled(isCurrent || isApplying)
             if let details = item.detailsUrl.flatMap(URL.init(string:)) {
                 Link("Open on ESA/Hubble", destination: details)
@@ -454,81 +485,5 @@ private struct SearchWallpaperTile: View {
                 PostOnXLink(image: hubble)
             }
         }
-    }
-}
-
-private struct RemoteThumbnailImage: View {
-    let url: URL?
-    @State private var image: NSImage?
-
-    var body: some View {
-        CeisiumTheme.secondary
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay {
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 16, weight: .light))
-                        .foregroundStyle(CeisiumTheme.mutedForeground.opacity(0.5))
-                }
-            }
-            .clipped()
-            .task(id: url) {
-                guard let url else {
-                    image = nil
-                    return
-                }
-                image = await RemoteThumbnailCache.shared.thumbnail(for: url)
-            }
-    }
-}
-
-@MainActor
-private final class RemoteThumbnailCache {
-    static let shared = RemoteThumbnailCache()
-    private let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 250
-        return c
-    }()
-
-    func thumbnail(for url: URL) async -> NSImage? {
-        let key = url.absoluteString as NSString
-        if let cached = cache.object(forKey: key) {
-            return cached
-        }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .returnCacheDataElseLoad
-        request.timeoutInterval = 15
-
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
-            return nil
-        }
-
-        let decoded = await Task.detached(priority: .utility) { () -> NSImage? in
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
-                return NSImage(data: data)
-            }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: 480
-            ]
-            if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-            }
-            return NSImage(data: data)
-        }.value
-
-        if let decoded {
-            cache.setObject(decoded, forKey: key)
-        }
-        return decoded
     }
 }
