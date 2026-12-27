@@ -16,8 +16,8 @@
     }
   },
   "vars": {
-    "APP_VERSION": "1.5.0",
-    "MACOS_APP_VERSION": "1.5.0",
+    "APP_VERSION": "1.5.1",
+    "MACOS_APP_VERSION": "1.5.1",
     "CANONICAL_ORIGIN": "https://spacewall.app",
     "CEISIUM_PROJECT_ID": "prj_62f41d9a1c3147a5"
   },
