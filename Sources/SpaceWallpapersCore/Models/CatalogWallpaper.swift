@@ -86,6 +86,10 @@ public struct CatalogWallpaper: Codable, Equatable, Hashable, Identifiable, Send
         return URL(string: "https://cdn.esahubble.org/archives/images/thumb300y/\(id).jpg")
     }
 
+    public var displayObjectType: String? {
+        HubbleObjectTypeFormatter.format(objectType)
+    }
+
     public var metadataLine: String {
         var parts: [String] = []
         if let year, !year.isEmpty { parts.append(year) }

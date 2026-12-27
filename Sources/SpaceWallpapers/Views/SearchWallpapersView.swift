@@ -165,13 +165,15 @@ struct SearchWallpapersView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    Capsule().fill(isSelected ? CeisiumTheme.primary : CeisiumTheme.secondary)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isSelected ? CeisiumTheme.primary : CeisiumTheme.secondary)
                 )
                 .overlay(
-                    Capsule().strokeBorder(
-                        isSelected ? CeisiumTheme.primary : CeisiumTheme.controlBorder,
-                        lineWidth: 1
-                    )
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(
+                            isSelected ? CeisiumTheme.primary : CeisiumTheme.controlBorder,
+                            lineWidth: 1
+                        )
                 )
         }
         .buttonStyle(.plain)

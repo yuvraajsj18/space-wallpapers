@@ -162,4 +162,13 @@ struct TasteProfileTests {
         #expect(categories.contains("Galaxies"))
         #expect(deck.allSatisfy { ($0.description?.isEmpty == false) && ($0.objects?.isEmpty == false) })
     }
+
+    @Test("Formats raw ESA/Hubble colon-separated object types into clean labels")
+    func formatsObjectTypeTaxonomies() {
+        #expect(HubbleObjectTypeFormatter.format("Local Universe : Galaxy : Type : Spiral") == "Spiral Galaxy")
+        #expect(HubbleObjectTypeFormatter.format("Milky Way : Nebula : Type : Supernova Remnant") == "Supernova Remnant")
+        #expect(HubbleObjectTypeFormatter.format("Milky Way : Star : Grouping : Cluster : Open Milky Way : Nebula") == "Open Star Cluster")
+        #expect(HubbleObjectTypeFormatter.format("Milky Way : Nebula : Appearance : Emission : H II Region") == "Emission Nebula")
+        #expect(HubbleObjectTypeFormatter.format("Starburst Galaxy") == "Starburst Galaxy")
+    }
 }
