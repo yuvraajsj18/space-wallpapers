@@ -3,6 +3,12 @@ export default [
   {
     id: "heic0604a",
     title: "The magnificent starburst galaxy Messier 82",
+    description:
+      "Messier 82 is the prototypical nearby starburst galaxy, located 12 million light-years away in Ursa Major. Gravitational interactions with neighboring Messier 81 trigger furious bursts of star formation and glowing filaments of hydrogen gas.",
+    objects: ["Messier 82"],
+    objectType: "Local Universe : Galaxy : Type : Starburst",
+    constellation: "Ursa Major",
+    categories: ["Galaxies"],
     year: "2006",
     width: 9500,
     height: 7400,
@@ -14,6 +20,12 @@ export default [
   {
     id: "heic0706a",
     title: "Hubble's panoramic view of barred spiral galaxy NGC 1672",
+    description:
+      "NGC 1672 is a dramatic barred spiral galaxy over 60 million light-years away in Dorado. Dust lanes sweep inward along its central bar while hot, young blue star clusters and glowing red nebulae trace its outer arms.",
+    objects: ["NGC 1672"],
+    objectType: "Local Universe : Galaxy : Type : Barred Spiral",
+    constellation: "Dorado",
+    categories: ["Galaxies"],
     year: "2007",
     width: 5302,
     height: 3805,
@@ -25,6 +37,12 @@ export default [
   {
     id: "heic0506a",
     title: "Out of this whirl: the Whirlpool Galaxy (M51) and companion",
+    description:
+      "The classic spiral arms of Messier 51 wind tightly around its luminous yellowish core, sculpted by a close gravitational encounter with its companion galaxy NGC 5195 in the constellation Canes Venatici.",
+    objects: ["Messier 51", "NGC 5195"],
+    objectType: "Local Universe : Galaxy : Type : Spiral",
+    constellation: "Canes Venatici",
+    categories: ["Galaxies"],
     year: "2005",
     width: 11477,
     height: 7965,
@@ -36,6 +54,12 @@ export default [
   {
     id: "heic1501a",
     title: "New view of the Pillars of Creation — visible light",
+    description:
+      "Towering trunks of interstellar gas and dust inside the Eagle Nebula (Messier 16), roughly 6,500 light-years from Earth. Intense ultraviolet radiation from newborn stars sculpts the pillars' glowing edges.",
+    objects: ["Eagle Nebula (M16)"],
+    objectType: "Milky Way : Nebula : Type : Star Formation",
+    constellation: "Serpens",
+    categories: ["Nebulae"],
     year: "2015",
     width: 6780,
     height: 7071,
@@ -47,6 +71,12 @@ export default [
   {
     id: "heic0707a",
     title: "Star birth in the extreme — the Carina Nebula",
+    description:
+      "A 50-light-year-wide panorama of the Carina Nebula, one of the Milky Way's largest star-forming regions. Torrential stellar winds and radiation from massive young stars carve cavernous cliffs of glowing gas.",
+    objects: ["Carina Nebula"],
+    objectType: "Milky Way : Nebula : Appearance : Emission",
+    constellation: "Carina",
+    categories: ["Nebulae"],
     year: "2007",
     width: 8000,
     height: 3900,
@@ -58,6 +88,12 @@ export default [
   {
     id: "heic0601a",
     title: "Hubble's sharpest view of the Orion Nebula",
+    description:
+      "More than 3,000 stars of various sizes shine in this sweeping mosaic of the Orion Nebula (Messier 42), the closest major star-forming region to Earth at 1,500 light-years away.",
+    objects: ["Orion Nebula (M42)"],
+    objectType: "Milky Way : Nebula : Type : Star Formation",
+    constellation: "Orion",
+    categories: ["Nebulae", "Stars"],
     year: "2006",
     width: 18000,
     height: 18000,
@@ -69,6 +105,12 @@ export default [
   {
     id: "heic1107a",
     title: "A rose made of galaxies — Arp 273",
+    description:
+      "The larger spiral galaxy UGC 1810 has its outer arms distorted into a rose-like bloom by the gravitational pull of its companion galaxy UGC 1813 below it, roughly 300 million light-years away in Andromeda.",
+    objects: ["Arp 273", "UGC 1810"],
+    objectType: "Local Universe : Galaxy : Grouping : Interacting",
+    constellation: "Andromeda",
+    categories: ["Galaxies"],
     year: "2011",
     width: 4000,
     height: 3770,
@@ -80,6 +122,12 @@ export default [
   {
     id: "heic0515a",
     title: "Most detailed image of the Crab Nebula",
+    description:
+      "A six-light-year-wide expanding remnant of a star's supernova explosion recorded by astronomers in 1054 AD. At its heart spins a rapidly pulsing neutron star energizing the intricate web of filaments.",
+    objects: ["Crab Nebula (M1)"],
+    objectType: "Milky Way : Nebula : Type : Supernova Remnant",
+    constellation: "Taurus",
+    categories: ["Nebulae"],
     year: "2005",
     width: 3864,
     height: 3864,
