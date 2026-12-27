@@ -1,3 +1,5 @@
+use crate::catalog::CatalogWallpaper;
+use crate::taste::TasteProfile;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -13,9 +15,37 @@ pub struct HubbleImage {
     pub details_url: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub objects: Vec<String>,
+    #[serde(default)]
+    pub object_type: Option<String>,
+    #[serde(default)]
+    pub constellation: Option<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
 }
 
 impl HubbleImage {
+    pub fn enriched_from(&self, cat: &CatalogWallpaper) -> Self {
+        Self {
+            id: self.id.clone(),
+            title: if self.title.is_empty() { cat.title.clone() } else { self.title.clone() },
+            credit: if self.credit.is_empty() { cat.credit.clone() } else { self.credit.clone() },
+            date_captured: self.date_captured.clone().or_else(|| cat.year.clone()),
+            image_url: self.image_url.clone(),
+            fallback_image_url: self.fallback_image_url.clone(),
+            details_url: self.details_url.clone(),
+            width: self.width.or(cat.width),
+            height: self.height.or(cat.height),
+            summary: self.summary.clone().filter(|s| !s.is_empty()).or_else(|| cat.description.clone()),
+            objects: if self.objects.is_empty() { cat.objects.clone() } else { self.objects.clone() },
+            object_type: self.object_type.clone().filter(|s| !s.is_empty()).or_else(|| cat.object_type.clone()),
+            constellation: self.constellation.clone().filter(|s| !s.is_empty()).or_else(|| cat.constellation.clone()),
+            categories: if self.categories.is_empty() { cat.categories.clone() } else { self.categories.clone() },
+        }
+    }
     pub fn usable_pixels(&self, target_aspect: f64) -> u64 {
         let (Some(w), Some(h)) = (self.width, self.height) else {
             return 0;
@@ -119,6 +149,10 @@ pub struct AppStateSnapshot {
     pub next_change_epoch_secs: Option<u64>,
     pub favorite_ids: Vec<String>,
     pub is_current_favorite: bool,
+    pub needs_taste_onboarding: bool,
+    pub has_taste_signals: bool,
+    pub current_match_percent: Option<u8>,
+    pub top_preferred_category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -132,4 +166,8 @@ pub struct PersistedState {
     pub next_page_number: u32,
     pub recent_image_ids: Vec<String>,
     pub recent_content_hashes: Vec<String>,
+    #[serde(default)]
+    pub taste_profile: TasteProfile,
+    #[serde(default)]
+    pub recent_primary_categories: Vec<String>,
 }

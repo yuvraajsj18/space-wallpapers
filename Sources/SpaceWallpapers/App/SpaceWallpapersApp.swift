@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = WallpaperStore()
+    let navigation = AppNavigationState()
     let updater = UpdateController()
     private var wakeObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
@@ -14,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
 
         store.start()
+        Task { @MainActor [weak self] in
+            await self?.store.warmCatalog()
+        }
 
         let center = NSWorkspace.shared.notificationCenter
         wakeObserver = center.addObserver(
@@ -77,14 +81,15 @@ struct SpaceWallpapersApp: App {
 
     var body: some Scene {
         WindowGroup("Space Wall", id: "main") {
-            ContentView(store: appDelegate.store)
+            ContentView(store: appDelegate.store, navigation: appDelegate.navigation)
                 .onOpenURL { url in
                     if appDelegate.store.handleDeepLink(url) {
+                        appDelegate.navigation.activeTab = .home
                         focusOrOpenMainWindow()
                     }
                 }
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 960, height: 700)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
@@ -95,10 +100,23 @@ struct SpaceWallpapersApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Wallpaper") {
                 Button("Search Wallpapers…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "search")
+                    appDelegate.navigation.activeTab = .search
+                    focusOrOpenMainWindow()
                 }
                 .keyboardShortcut("k", modifiers: .command)
+
+                Button("My List (Favorites)") {
+                    appDelegate.navigation.activeTab = .myList
+                    focusOrOpenMainWindow()
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+
+                Button("Refine Taste…") {
+                    appDelegate.store.reopenTasteOnboarding()
+                    focusOrOpenMainWindow()
+                }
+
+                Divider()
 
                 Button("Next Wallpaper") {
                     appDelegate.store.requestNextWallpaper()
@@ -136,30 +154,25 @@ struct SpaceWallpapersApp: App {
             }
         }
 
-        Window("Favorites", id: "favorites") {
-            FavoritesGalleryView(store: appDelegate.store)
-        }
-        .defaultSize(width: 760, height: 560)
-        .keyboardShortcut("f", modifiers: [.command, .shift])
-
-        Window("Search Wallpapers", id: "search") {
-            SearchWallpapersView(store: appDelegate.store)
-        }
-        .defaultSize(width: 780, height: 580)
-        .keyboardShortcut("k", modifiers: .command)
-
         MenuBarExtra("Space Wall", systemImage: "sparkles") {
             MenuBarContentView(
                 store: appDelegate.store,
                 updater: appDelegate.updater,
-                openMainWindow: { focusOrOpenMainWindow() },
+                openMainWindow: {
+                    appDelegate.navigation.activeTab = .home
+                    focusOrOpenMainWindow()
+                },
                 openSearch: {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "search")
+                    appDelegate.navigation.activeTab = .search
+                    focusOrOpenMainWindow()
                 },
                 openFavorites: {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "favorites")
+                    appDelegate.navigation.activeTab = .myList
+                    focusOrOpenMainWindow()
+                },
+                openRefineTaste: {
+                    appDelegate.store.reopenTasteOnboarding()
+                    focusOrOpenMainWindow()
                 }
             )
         }

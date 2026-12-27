@@ -85,6 +85,11 @@ impl CatalogWallpaper {
             details_url,
             width: self.width,
             height: self.height,
+            summary: self.description.clone(),
+            objects: self.objects.clone(),
+            object_type: self.object_type.clone(),
+            constellation: self.constellation.clone(),
+            categories: self.categories.clone(),
         }
     }
 }

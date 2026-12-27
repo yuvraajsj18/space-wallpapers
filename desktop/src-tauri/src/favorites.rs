@@ -235,6 +235,11 @@ mod tests {
             details_url: format!("https://esahubble.org/images/{id}/"),
             width: Some(1920),
             height: Some(1080),
+            summary: None,
+            objects: Vec::new(),
+            object_type: None,
+            constellation: None,
+            categories: Vec::new(),
         }
     }
 

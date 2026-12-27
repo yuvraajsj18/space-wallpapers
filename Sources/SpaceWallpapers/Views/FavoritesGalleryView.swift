@@ -5,6 +5,8 @@ import SwiftUI
 
 struct FavoritesGalleryView: View {
     let store: WallpaperStore
+    var embedded: Bool = false
+    var onInspect: ((FavoriteWallpaper) -> Void)? = nil
 
     @State private var downloadNotice: DownloadNotice?
     @State private var pendingRemoval: FavoriteWallpaper?
@@ -31,6 +33,7 @@ struct FavoritesGalleryView: View {
                                 fileURL: store.favoriteFileURL(favorite),
                                 isCurrent: store.currentImage?.id == favorite.id,
                                 onApply: { store.applyFavorite(favorite) },
+                                onInspect: onInspect.map { handler in { handler(favorite) } },
                                 onDownload: { download(favorite) },
                                 onRemove: { pendingRemoval = favorite }
                             )
@@ -56,9 +59,16 @@ struct FavoritesGalleryView: View {
                 .background(CeisiumTheme.destructiveSurface)
             }
         }
-        .frame(minWidth: 520, idealWidth: 760, minHeight: 380, idealHeight: 560)
-        .background(CeisiumTheme.background)
-        .tint(CeisiumTheme.primary)
+        .frame(
+            minWidth: embedded ? 0 : 520,
+            idealWidth: embedded ? nil : 760,
+            maxWidth: embedded ? .infinity : nil,
+            minHeight: embedded ? 0 : 380,
+            idealHeight: embedded ? nil : 560,
+            maxHeight: embedded ? .infinity : nil
+        )
+        .background(CeisiumTheme.cinemaBackground)
+        .tint(CeisiumTheme.copperGlow)
         .overlay(alignment: .bottom) {
             if let downloadNotice {
                 DownloadToast(notice: downloadNotice) { self.downloadNotice = nil }
@@ -148,6 +158,7 @@ private struct FavoriteTile: View {
     let fileURL: URL
     let isCurrent: Bool
     let onApply: () -> Void
+    var onInspect: (() -> Void)? = nil
     let onDownload: () -> Void
     let onRemove: () -> Void
 
@@ -169,20 +180,34 @@ private struct FavoriteTile: View {
                     }
                 }
                 .overlay {
-                    if isHovering && !isCurrent {
-                        Color.black.opacity(0.35)
+                    if isHovering {
+                        Color.black.opacity(0.42)
                             .overlay {
-                                Button(action: onApply) {
-                                    Label("Set as Wallpaper", systemImage: "photo.on.rectangle")
+                                HStack(spacing: 8) {
+                                    if !isCurrent {
+                                        Button(action: onApply) {
+                                            Label("Set", systemImage: "sparkles")
+                                        }
+                                        .buttonStyle(NetflixWhitePillButtonStyle())
+                                    }
+                                    if let onInspect {
+                                        Button(action: onInspect) {
+                                            Image(systemName: "info")
+                                        }
+                                        .buttonStyle(NetflixCircleIconButtonStyle())
+                                        .help("View details")
+                                    }
                                 }
-                                .buttonStyle(CeisiumPrimaryButtonStyle())
                             }
                             .transition(.opacity)
                     }
                 }
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { if !isCurrent { onApply() } }
+                .onTapGesture {
+                    if let onInspect { onInspect() }
+                    else if !isCurrent { onApply() }
+                }
 
             VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {

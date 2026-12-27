@@ -5,12 +5,13 @@ pub mod hubble;
 mod jpeg_validator;
 pub mod models;
 pub mod store;
+pub mod taste;
 pub mod wallpaper;
 
 use crate::catalog::{CatalogClient, CatalogWallpaper, WallpaperCatalog, WallpaperSearchResponse};
 use crate::favorites::FavoriteView;
 use crate::models::{AppStateSnapshot, ChangeFrequency, DisplayScope};
-use crate::store::WallpaperStore;
+use crate::store::{TasteRecommendationsSnapshot, WallpaperStore};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -176,10 +177,60 @@ async fn list_favorites(state: State<'_, AppState>) -> Result<Vec<FavoriteView>,
 
 #[tauri::command]
 async fn get_catalog(
+    app: AppHandle,
     state: State<'_, AppState>,
     force_refresh: Option<bool>,
 ) -> Result<WallpaperCatalog, String> {
-    state.catalog.fetch_catalog(force_refresh.unwrap_or(false)).await
+    let catalog = state
+        .catalog
+        .fetch_catalog(force_refresh.unwrap_or(false))
+        .await?;
+    let snap = state.store.set_catalog(catalog.clone()).await;
+    emit_state(&app, &snap);
+    Ok(catalog)
+}
+
+#[tauri::command]
+async fn get_taste_recommendations(
+    state: State<'_, AppState>,
+) -> Result<TasteRecommendationsSnapshot, String> {
+    Ok(state.store.taste_recommendations().await)
+}
+
+#[tauri::command]
+async fn complete_taste_onboarding(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    selected: Vec<CatalogWallpaper>,
+) -> Result<AppStateSnapshot, String> {
+    let mut loading = state.store.snapshot().await;
+    if !loading.is_loading {
+        loading.is_loading = true;
+        emit_state(&app, &loading);
+    }
+    let snap = state.store.complete_taste_onboarding(selected).await;
+    emit_state(&app, &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn skip_taste_onboarding(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppStateSnapshot, String> {
+    let snap = state.store.skip_taste_onboarding().await;
+    emit_state(&app, &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+async fn reopen_taste_onboarding(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppStateSnapshot, String> {
+    let snap = state.store.reopen_taste_onboarding().await;
+    emit_state(&app, &snap);
+    Ok(snap)
 }
 
 #[tauri::command]
@@ -550,6 +601,21 @@ pub fn run() {
                 }
             });
 
+            // Warm the local Hubble catalog in the background for on-device taste recommendations.
+            let cat_store = Arc::clone(&store);
+            let cat_client = Arc::clone(&catalog);
+            let cat_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(cached) = cat_client.load_cached() {
+                    let snap = cat_store.set_catalog(cached).await;
+                    emit_state(&cat_handle, &snap);
+                }
+                if let Ok(fresh) = cat_client.fetch_catalog(false).await {
+                    let snap = cat_store.set_catalog(fresh).await;
+                    emit_state(&cat_handle, &snap);
+                }
+            });
+
             // Background scheduler loop (checks immediately on launch and every 20s, handling sleep/wake automatically).
             let bg_store = Arc::clone(&store);
             let bg_handle = handle.clone();
@@ -584,6 +650,10 @@ pub fn run() {
             apply_favorite,
             list_favorites,
             get_catalog,
+            get_taste_recommendations,
+            complete_taste_onboarding,
+            skip_taste_onboarding,
+            reopen_taste_onboarding,
             search_wallpapers,
             apply_catalog_wallpaper,
             apply_wallpaper_by_id,
