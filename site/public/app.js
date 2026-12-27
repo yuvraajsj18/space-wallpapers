@@ -1127,13 +1127,56 @@ import featured from "./wallpapers.js";
   document.getElementById("winMinBtn")?.addEventListener("click", () => setWindowHidden(true));
   dockAppBtn?.addEventListener("click", () => setWindowHidden(!state.windowHidden));
 
-  // Draggable macOS window via top bar
+  // Draggable & Resizable macOS window
   const dragHandle = document.getElementById("windowDragHandle");
+  let isExpanded = false;
+  let savedBounds = null;
 
-  document.getElementById("winCenterBtn")?.addEventListener("click", () => {
-    tx = 0;
-    ty = 0;
-    applyWindowTransform();
+  function clearCustomWindowSize() {
+    if (!appWindow) return;
+    appWindow.style.width = "";
+    appWindow.style.height = "";
+  }
+
+  function toggleExpandWindow() {
+    if (!appWindow) return;
+    appWindow.classList.add("is-animating");
+    setTimeout(() => appWindow.classList.remove("is-animating"), 240);
+    if (!isExpanded) {
+      savedBounds = {
+        width: appWindow.style.width,
+        height: appWindow.style.height,
+        tx,
+        ty,
+      };
+      isExpanded = true;
+      tx = 0;
+      ty = 0;
+      appWindow.style.width = `${Math.max(720, window.innerWidth - 32)}px`;
+      appWindow.style.height = `${Math.max(480, window.innerHeight - 104)}px`;
+      applyWindowTransform();
+    } else {
+      isExpanded = false;
+      if (savedBounds) {
+        appWindow.style.width = savedBounds.width;
+        appWindow.style.height = savedBounds.height;
+        tx = savedBounds.tx;
+        ty = savedBounds.ty;
+      } else {
+        clearCustomWindowSize();
+        tx = 0;
+        ty = 0;
+      }
+      savedBounds = null;
+      applyWindowTransform();
+    }
+  }
+
+  document.getElementById("winCenterBtn")?.addEventListener("click", toggleExpandWindow);
+
+  dragHandle?.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button, select, input, a, .schedule-popover")) return;
+    toggleExpandWindow();
   });
 
   dragHandle?.addEventListener("pointerdown", (e) => {
@@ -1148,8 +1191,8 @@ import featured from "./wallpapers.js";
 
     const onMove = (ev) => {
       if (ev.pointerId !== activePointerId) return;
-      const winW = appWindow?.offsetWidth || 980;
-      const winH = appWindow?.offsetHeight || 626;
+      const winW = appWindow?.offsetWidth || 1040;
+      const winH = appWindow?.offsetHeight || 660;
       const maxX = Math.max(24, (window.innerWidth - winW) / 2 + 120);
       const maxY = Math.max(16, (window.innerHeight - winH) / 2 + 40);
       tx = Math.max(-maxX, Math.min(maxX, ev.clientX - startX));
@@ -1170,6 +1213,91 @@ import featured from "./wallpapers.js";
     dragHandle.addEventListener("pointermove", onMove);
     dragHandle.addEventListener("pointerup", onEnd);
     dragHandle.addEventListener("pointercancel", onEnd);
+  });
+
+  // Native 8-way edge & corner resizing (opposite edge stays pinned cleanly)
+  document.querySelectorAll(".resize-handle[data-resize]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (!appWindow || activePointerId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const dir = handle.dataset.resize || "";
+      const hasE = dir.includes("e");
+      const hasW = dir.includes("w");
+      const hasS = dir.includes("s");
+      const hasN = dir.includes("n");
+
+      activePointerId = e.pointerId;
+      handle.setPointerCapture?.(e.pointerId);
+      isExpanded = false;
+      savedBounds = null;
+
+      const rect = appWindow.getBoundingClientRect();
+      const startW = rect.width;
+      const startH = rect.height;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startTx = tx;
+      const startTy = ty;
+
+      appWindow.classList.add("is-resizing");
+
+      const onMove = (ev) => {
+        if (ev.pointerId !== activePointerId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+
+        const minW = Math.min(680, window.innerWidth - 32);
+        const maxW = Math.max(minW, window.innerWidth - 28);
+        const minH = Math.min(460, window.innerHeight - 108);
+        const maxH = Math.max(minH, window.innerHeight - 100);
+
+        let nextW = startW;
+        let nextH = startH;
+
+        if (hasE) nextW = Math.max(minW, Math.min(maxW, startW + dx));
+        if (hasW) nextW = Math.max(minW, Math.min(maxW, startW - dx));
+        if (hasS) nextH = Math.max(minH, Math.min(maxH, startH + dy));
+        if (hasN) nextH = Math.max(minH, Math.min(maxH, startH - dy));
+
+        const dw = nextW - startW;
+        const dh = nextH - startH;
+
+        appWindow.style.width = `${Math.round(nextW)}px`;
+        appWindow.style.height = `${Math.round(nextH)}px`;
+
+        if (hasE) tx = startTx + dw / 2;
+        else if (hasW) tx = startTx - dw / 2;
+
+        if (hasS) ty = startTy + dh / 2;
+        else if (hasN) ty = startTy - dh / 2;
+
+        applyWindowTransform();
+      };
+
+      const onEnd = (ev) => {
+        if (ev.pointerId !== activePointerId) return;
+        activePointerId = null;
+        handle.releasePointerCapture?.(ev.pointerId);
+        appWindow.classList.remove("is-resizing");
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onEnd);
+        handle.removeEventListener("pointercancel", onEnd);
+      };
+
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onEnd);
+      handle.addEventListener("pointercancel", onEnd);
+    });
+  });
+
+  window.addEventListener("resize", () => {
+    if (!appWindow || (!appWindow.style.width && !appWindow.style.height)) return;
+    const maxW = window.innerWidth - 28;
+    const maxH = window.innerHeight - 100;
+    if (appWindow.offsetWidth > maxW) appWindow.style.width = `${maxW}px`;
+    if (appWindow.offsetHeight > maxH) appWindow.style.height = `${maxH}px`;
   });
 
   // Origin-aware Downloads popover sheet
